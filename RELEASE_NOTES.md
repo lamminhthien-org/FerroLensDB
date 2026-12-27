@@ -1,5 +1,18 @@
 # Release Notes
 
+## v0.1.20 (2026-12-27)
+
+### Features & Improvements
+- **Pivot & Multi-Chart Studio**:
+  - Added `ChartPivotModal` and `src/utils/pivotChart.ts` with Pivot & Multi-Chart Studio, Auto Chart suggestions, SVG export, and multi-sheet Excel (`.xlsx`) export.
+  - Integrated chart studio actions into both `DataGridTab` and `SqlEditorTab`, plus sample analytics SQL and outputs (`examples/price-analytics/`).
+  - Added end-to-end test coverage in `src/test/pivot_chart_e2e.test.tsx`.
+- **Data Grid Column Filter Shortcuts**:
+  - Added filter by selected cell value and filter by clipboard value directly in the column filter menu of `DataGridTab`, with unit tests in `src/test/ui_editors_and_grid.test.tsx`.
+
+### Documentation
+- Added comprehensive doc comments across Rust backend modules (`commands`, `db`, `drivers`, `storage`, `models`, `lib`, `main`) and frontend React components, stores, API wrappers, and utilities.
+
 ## v0.1.19 (2026-12-26)
 
 ### Bug Fixes
