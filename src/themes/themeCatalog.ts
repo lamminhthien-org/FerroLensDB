@@ -923,6 +923,7 @@ export const BUILTIN_THEMES: ThemeDefinition[] = [
   },
 ];
 
+/** Resolves a theme ID (including `"system"` OS preference) against built-in and custom themes. */
 export function resolveTheme(
   themeId: string,
   customThemes: ThemeDefinition[]
@@ -941,6 +942,7 @@ export function resolveTheme(
   );
 }
 
+/** Applies the resolved theme's palette tokens as CSS custom properties on `document.documentElement`. */
 export function applyThemeToDocument(
   themeId: string,
   customThemes: ThemeDefinition[]

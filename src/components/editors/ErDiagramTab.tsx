@@ -39,6 +39,7 @@ interface EntityNodeData extends Record<string, unknown> {
 
 type EntityFlowNode = Node<EntityNodeData, "entity">;
 
+/** Maps a SQL column data type to a compact display badge label and color class. */
 function getTypeBadge(dataType: string): { label: string; color: string } {
   const dt = dataType.toUpperCase();
   if (
@@ -58,6 +59,7 @@ function getTypeBadge(dataType: string): { label: string; color: string } {
   return { label: "A-Z", color: "text-emerald-400" };
 }
 
+/** Renders an entity-relationship diagram node displaying a table name and its columns with PK/FK badges. */
 const EntityNode: React.FC<NodeProps<EntityFlowNode>> = ({ data }) => {
   return (
     <div className="min-w-[220px] max-w-[280px] rounded-md overflow-hidden bg-[#2b2d30] border border-[#393b40] shadow-xl text-xs">
@@ -138,6 +140,7 @@ interface ErDiagramInnerProps {
 
 const ZOOM_LEVELS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
 
+/** Renders the interactive React Flow ER diagram canvas and toolbar for a table and its related tables. */
 const ErDiagramInner: React.FC<ErDiagramInnerProps> = ({
   connectionId,
   tableName,
@@ -150,6 +153,7 @@ const ErDiagramInner: React.FC<ErDiagramInnerProps> = ({
   const [loading, setLoading] = useState(false);
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
 
+  /** Loads related table metadata and builds the graph nodes and foreign-key edges for the diagram. */
   const buildGraph = useCallback(async () => {
     if (!metadata) return;
     setLoading(true);
@@ -269,6 +273,7 @@ const ErDiagramInner: React.FC<ErDiagramInnerProps> = ({
     return () => window.removeEventListener("click", close);
   }, []);
 
+  /** Serializes the current ER diagram nodes and edges to an SVG file and triggers a download. */
   const handleExportSvg = () => {
     const pad = 40;
     const nodeW = 240;
@@ -467,6 +472,7 @@ const ErDiagramInner: React.FC<ErDiagramInnerProps> = ({
   );
 };
 
+/** Wraps the ER diagram view in a ReactFlowProvider context. */
 export const ErDiagramTab: React.FC<ErDiagramInnerProps> = (props) => {
   return (
     <ReactFlowProvider>

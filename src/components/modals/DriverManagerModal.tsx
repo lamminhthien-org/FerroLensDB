@@ -4,6 +4,7 @@ import { api } from "../../api/tauri";
 import { useAppStore } from "../../store/useAppStore";
 import type { DriverInfo } from "../../types";
 
+/** Displays the list of built-in native Rust database drivers compiled into FerroLensDB. */
 export function DriverManagerModal() {
   const setModal = useAppStore((s) => s.setModal);
   const [drivers, setDrivers] = useState<DriverInfo[]>([]);

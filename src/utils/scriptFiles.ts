@@ -17,10 +17,12 @@
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { api } from "../api/tauri";
 
+/** Left-pads a number to at least two digits with a leading zero. */
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 
+/** Sanitizes a filename segment by extracting its basename and replacing unsafe characters with underscores. */
 function sanitizeSegment(raw: string | undefined | null, fallback: string): string {
   const trimmed = (raw ?? "").trim();
   if (!trimmed) return fallback;
@@ -48,11 +50,13 @@ export function buildDefaultScriptFileName(params: {
   return `${hostSeg}_${dbSeg}_${datePart}_${timePart}.sql`;
 }
 
+/** Extracts the final path segment (file name) from a POSIX or Windows file path. */
 export function getBaseFileName(filePath: string): string {
   const parts = filePath.split(/[\\/]/).filter(Boolean);
   return parts.length > 0 ? parts[parts.length - 1] : filePath;
 }
 
+/** Returns `true` when executing inside the Tauri desktop runtime. */
 function isTauriRuntime(): boolean {
   return (
     typeof window !== "undefined" &&
@@ -60,6 +64,7 @@ function isTauriRuntime(): boolean {
   );
 }
 
+/** Downloads SQL script text via a temporary Blob URL in non-Tauri browser environments. */
 function downloadSqlFallback(content: string, filename: string) {
   const blob = new Blob([content], { type: "text/sql;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
@@ -72,6 +77,7 @@ function downloadSqlFallback(content: string, filename: string) {
   URL.revokeObjectURL(url);
 }
 
+/** Opens a browser `<input type="file">` picker to read a SQL script when Tauri dialogs are unavailable. */
 function openBrowserFilePicker(): Promise<{
   filePath: string;
   fileName: string;
@@ -99,6 +105,7 @@ function openBrowserFilePicker(): Promise<{
   });
 }
 
+/** Prompts the user to pick a `.sql` file and returns its path, name, and text content. */
 export async function pickOpenSqlFile(): Promise<{
   filePath: string;
   fileName: string;
@@ -128,6 +135,7 @@ export async function pickOpenSqlFile(): Promise<{
   }
 }
 
+/** Prompts the user to select one or more `.sql` files to import into bookmarks. */
 export async function pickScriptFilesToImport(): Promise<
   Array<{ filePath: string; fileName: string }>
 > {
@@ -157,6 +165,7 @@ export async function pickScriptFilesToImport(): Promise<
   }
 }
 
+/** Prompts the user for a destination path and writes `content` as a `.sql` file (or downloads it in browser fallback mode). */
 export async function pickSaveAsSqlFile(
   defaultFileName: string,
   content: string

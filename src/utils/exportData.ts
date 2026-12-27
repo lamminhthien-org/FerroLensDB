@@ -164,6 +164,7 @@ const STATIC_ZEBRA_FILL: ExcelJS.FillPattern = {
   fgColor: { argb: "FFF8FAFC" },
 };
 
+/** Generates a unique identifier for a highlight rule block. */
 export function createBlockId(): string {
   return `blk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -218,6 +219,7 @@ export function sanitizeCssColor(hex: unknown, fallback = "#FFFFFF"): string {
   return fallback;
 }
 
+/** Converts a hex color string to an Excel 8-character `AARRGGBB` string, or returns `fallback` if invalid. */
 export function toExcelArgb(hex: unknown, fallback = "FFFFFFFF"): string {
   if (typeof hex !== "string") return fallback;
   const cleaned = hex.trim().replace(/^#/, "");
@@ -238,10 +240,12 @@ export function toExcelArgb(hex: unknown, fallback = "FFFFFFFF"): string {
   return fallback;
 }
 
+/** Returns `true` if the cell value is `null` or `undefined`. */
 function isNullishValue(val: ExportCellValue): boolean {
   return val === null || val === undefined;
 }
 
+/** Parses a cell value as a finite number, returning `null` for booleans, blanks, or non-numeric values. */
 function toFiniteNumber(val: ExportCellValue): number | null {
   if (val === null || val === undefined || typeof val === "boolean") {
     return null;
@@ -257,6 +261,7 @@ function toFiniteNumber(val: ExportCellValue): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Builds a lookup map from column name to all matching column indices. */
 export function buildColumnIndexMap(
   columns: QueryColumn[]
 ): Map<string, number[]> {
@@ -272,6 +277,7 @@ export function buildColumnIndexMap(
   return map;
 }
 
+/** Evaluates a single conditional highlight predicate against a cell value. */
 export function evaluateCondition(
   cellValue: ExportCellValue,
   operator: ConditionOperator,
@@ -618,6 +624,7 @@ export function parseHighlightBlocksJson(
   });
 }
 
+/** Escapes HTML special characters in a string for safe markup interpolation. */
 export function escapeHtml(str: string): string {
   return str
     .replace(/&/g, "&amp;")
@@ -798,6 +805,7 @@ ${bodyRows}
 </html>`;
 }
 
+/** Normalizes an arbitrary value into a primitive type accepted by ExcelJS cells. */
 function toSafeExcelCellValue(val: unknown): string | number | boolean | Date | null {
   if (val === null || val === undefined) return null;
   if (
@@ -935,6 +943,7 @@ export async function buildExcelWorkbookBuffer(params: {
   );
 }
 
+/** Triggers a browser file download for the given data payload and MIME type. */
 export function triggerFileDownload(
   data: BlobPart,
   fileName: string,
@@ -952,6 +961,7 @@ export function triggerFileDownload(
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Appends `ext` to `fileName` if it does not already end with that extension (case-insensitive). */
 export function ensureExtension(fileName: string, ext: string): string {
   const cleanExt = ext.startsWith(".") ? ext : `.${ext}`;
   const trimmed = (fileName || "export").trim();
@@ -960,6 +970,7 @@ export function ensureExtension(fileName: string, ext: string): string {
     : `${trimmed}${cleanExt}`;
 }
 
+/** Builds an Excel workbook buffer and triggers a `.xlsx` file download. */
 export async function exportToExcelFile(params: {
   columns: QueryColumn[];
   rows: ExportCellValue[][];
@@ -974,6 +985,7 @@ export async function exportToExcelFile(params: {
   );
 }
 
+/** Generates a styled HTML export document and triggers a `.html` file download. */
 export function exportToHtmlFile(params: {
   fileName: string;
   title: string;

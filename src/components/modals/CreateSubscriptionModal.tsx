@@ -10,6 +10,7 @@ interface CreateSubscriptionModalProps {
   onClose: () => void;
 }
 
+/** Modal form for creating or editing a PostgreSQL logical replication subscription with live SQL preview. */
 export function CreateSubscriptionModal({
   connectionId,
   editingSubscription = null,
@@ -162,6 +163,7 @@ export function CreateSubscriptionModal({
 
   if (!connectionId) return null;
 
+  /** Submits the create- or update-subscription request and refreshes schema metadata. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = name.trim();

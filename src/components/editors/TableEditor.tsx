@@ -10,6 +10,7 @@ interface TableEditorProps {
   tab: EditorTab;
 }
 
+/** Renders the table editor tab with Properties, Data, and Diagram sub-tabs for a database table. */
 export const TableEditor: React.FC<TableEditorProps> = ({ tab }) => {
   const [activeSubTab, setActiveSubTab] = useState<TableSubTab>(
     tab.initialSubTab ?? "data"
@@ -26,6 +27,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({ tab }) => {
 
   const tableName = tab.tableName || tab.title;
 
+  /** Fetches metadata for the current table from the backend API. */
   const loadMetadata = useCallback(async () => {
     if (!tab.connectionId || !tableName) return;
     setLoading(true);

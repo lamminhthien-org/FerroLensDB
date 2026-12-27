@@ -10,10 +10,12 @@ import {
 } from "lucide-react";
 import type { RolePermissionUpdateRequest } from "../../types";
 
+/** Wraps a SQL identifier in double quotes, escaping embedded double quotes. */
 function quoteIdent(ident: string): string {
   return `"${ident.replace(/"/g, '""')}"`;
 }
 
+/** Builds the list of SQL REVOKE/GRANT statements for a role permission update request. */
 export function buildRolePermissionSql(
   req: RolePermissionUpdateRequest
 ): string[] {
@@ -56,6 +58,7 @@ interface RolePermissionConfirmModalProps {
   onConfirm: () => void;
 }
 
+/** Confirmation modal that previews SQL GRANT/REVOKE statements before applying role permission changes. */
 export function RolePermissionConfirmModal({
   request,
   executing,
@@ -81,6 +84,7 @@ export function RolePermissionConfirmModal({
   const statements = buildRolePermissionSql(request);
   const sqlPreview = statements.join("\n");
 
+  /** Copies the generated SQL preview statements to the system clipboard. */
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(sqlPreview);

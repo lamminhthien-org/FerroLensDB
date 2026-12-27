@@ -23,6 +23,7 @@ interface ChooseDatabaseSchemaModalProps {
   onClose: () => void;
 }
 
+/** Two-pane modal for selecting a target database and schema on an existing connection. */
 export const ChooseDatabaseSchemaModal: React.FC<
   ChooseDatabaseSchemaModalProps
 > = ({ connectionId, currentSchema, onSelect, onClose }) => {
@@ -147,6 +148,7 @@ export const ChooseDatabaseSchemaModal: React.FC<
     return availableSchemas.filter((sc) => sc.name.toLowerCase().includes(q));
   }, [availableSchemas, schemaFilter]);
 
+  /** Selects a database and loads its schema metadata if it is not yet cached. */
   const handleSelectDatabase = async (dbName: string) => {
     setSelectedDb(dbName);
     setError(null);
@@ -165,6 +167,7 @@ export const ChooseDatabaseSchemaModal: React.FC<
     }
   };
 
+  /** Ensures the chosen database connection is active, then notifies the caller and closes the modal. */
   const handleConfirm = async (overrideDb?: string, overrideSchema?: string) => {
     const dbName = overrideDb ?? selectedDb;
     if (!dbName) {

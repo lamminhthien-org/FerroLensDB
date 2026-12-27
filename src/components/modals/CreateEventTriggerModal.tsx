@@ -15,6 +15,7 @@ const EVENT_TYPES = [
   "sql_drop",
 ] as const;
 
+/** Modal form for creating a PostgreSQL event trigger with optional command tag filters. */
 export function CreateEventTriggerModal({
   connectionId,
   onClose,
@@ -30,6 +31,7 @@ export function CreateEventTriggerModal({
 
   if (!connectionId) return null;
 
+  /** Submits the event trigger creation request, refreshes schema metadata, and closes the modal. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = name.trim();

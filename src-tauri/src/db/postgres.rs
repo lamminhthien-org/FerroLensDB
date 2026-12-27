@@ -32,6 +32,8 @@ pub struct PostgresAdapter {
 }
 
 impl PostgresAdapter {
+    /// Opens a PostgreSQL/Redshift connection pool from a connection config,
+    /// honoring SSL mode and advanced flags (show all databases / template databases).
     pub async fn connect(config: &ConnectionConfig) -> Result<Self, String> {
         let host = config.host.as_deref().unwrap_or("localhost");
         let default_port = if config.engine == DbEngine::Redshift {
@@ -100,6 +102,8 @@ impl PostgresAdapter {
     }
 }
 
+/// Converts a single PostgreSQL cell value to a JSON value suitable for the
+/// DataGrid UI (numbers, booleans, dates, UUIDs, JSON/JSONB, bytea hex, strings).
 fn pg_cell_to_json(row: &PgRow, idx: usize) -> serde_json::Value {
     if let Ok(raw) = row.try_get_raw(idx) {
         if raw.is_null() {
@@ -179,6 +183,8 @@ fn pg_cell_to_json(row: &PgRow, idx: usize) -> serde_json::Value {
     }
 }
 
+/// Returns the list of common PostgreSQL data types exposed to the frontend
+/// (for schema creation UIs).
 fn pg_data_types() -> Vec<DataTypeInfo> {
     vec![
         DataTypeInfo { name: "integer".into(), category: "number".into() },
@@ -200,10 +206,15 @@ fn pg_data_types() -> Vec<DataTypeInfo> {
 
 #[async_trait]
 impl DatabaseAdapter for PostgresAdapter {
+    /// Returns the database engine (`Postgres` or `Redshift`) this adapter was
+    /// configured for.
     fn engine(&self) -> DbEngine {
         self.engine.clone()
     }
 
+    /// Returns full catalog metadata: per-schema tables, views, materialized views,
+    /// indexes, functions, sequences, and triggers, plus database-level objects
+    /// (event triggers, publications, subscriptions, tablespaces, roles, settings).
     async fn get_schema_metadata(&self, connection_id: &str) -> Result<SchemaMetadata, String> {
         // 1. Discover user schemas (public first, then alphabetical)
         let mut schema_names: Vec<String> = Vec::new();
@@ -711,6 +722,9 @@ impl DatabaseAdapter for PostgresAdapter {
         })
     }
 
+    /// Returns detailed metadata for one table: columns, keys, foreign keys, indexes,
+    /// incoming references, triggers, and a generated `CREATE TABLE` DDL. Accepts an
+    /// optional `schema.table` qualified name, defaulting to the public schema.
     async fn get_table_metadata(&self, table_name: &str) -> Result<TableMetadata, String> {
         let (schema_name, bare_table) = match table_name.split_once('.') {
             Some((s, t)) if !s.trim().is_empty() && !t.trim().is_empty() => (
@@ -990,6 +1004,9 @@ impl DatabaseAdapter for PostgresAdapter {
         })
     }
 
+    /// Fetches one page of rows from a table with optional WHERE / ORDER BY clauses
+    /// and LIMIT / OFFSET pagination. Fetches one extra row to set `has_more` and
+    /// runs `COUNT(*)` on the first page for the total row count.
     async fn query_table_data(
         &self,
         table_name: &str,
@@ -1029,6 +1046,9 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(res)
     }
 
+    /// Returns the most frequent distinct values (up to 200) for a column with their
+    /// occurrence counts, ordered by count descending, to populate the grid's
+    /// column filter menu.
     async fn get_distinct_values(
         &self,
         table_name: &str,
@@ -1053,10 +1073,15 @@ impl DatabaseAdapter for PostgresAdapter {
             .collect())
     }
 
+    /// Executes arbitrary SQL with no schema scoping by delegating to
+    /// `execute_sql_in_schema`.
     async fn execute_sql(&self, sql: &str) -> Result<QueryResult, String> {
         self.execute_sql_in_schema(sql, None).await
     }
 
+    /// Executes arbitrary SQL, optionally setting `search_path` to the given schema
+    /// first. Row-returning statements are truncated at 10,000 rows with `has_more`
+    /// set; other statements report the affected row count.
     async fn execute_sql_in_schema(
         &self,
         sql: &str,
@@ -1170,6 +1195,9 @@ impl DatabaseAdapter for PostgresAdapter {
         }
     }
 
+    /// Applies grid edits (cell updates, inserts, deletes) to a table using
+    /// PostgreSQL double-quoted identifiers, executing and returning each generated
+    /// statement.
     async fn apply_table_edits(
         &self,
         table_name: &str,
@@ -1187,6 +1215,9 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(statements)
     }
 
+    /// Returns available extensions with install status and version info, installed
+    /// ones listed first. Yields an empty list on Redshift (which lacks extension
+    /// support) or when the catalog query fails.
     async fn list_extensions(&self) -> Result<Vec<ExtensionInfo>, String> {
         if self.engine == DbEngine::Redshift {
             return Ok(Vec::new());
@@ -1230,6 +1261,8 @@ impl DatabaseAdapter for PostgresAdapter {
             .collect())
     }
 
+    /// Installs an extension via `CREATE EXTENSION IF NOT EXISTS`, optionally into a
+    /// target schema, and returns the generated SQL. Rejected on Redshift.
     async fn install_extension(&self, name: &str, schema: Option<&str>) -> Result<String, String> {
         if self.engine == DbEngine::Redshift {
             return Err("Amazon Redshift does not support CREATE EXTENSION".to_string());
@@ -1245,6 +1278,8 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Upgrades an installed extension via `ALTER EXTENSION ... UPDATE` and returns
+    /// the generated SQL. Rejected on Redshift.
     async fn update_extension(&self, name: &str) -> Result<String, String> {
         if self.engine == DbEngine::Redshift {
             return Err("Amazon Redshift does not support ALTER EXTENSION".to_string());
@@ -1257,6 +1292,8 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Drops an extension via `DROP EXTENSION IF EXISTS` and returns the generated
+    /// SQL. Rejected on Redshift.
     async fn drop_extension(&self, name: &str) -> Result<String, String> {
         if self.engine == DbEngine::Redshift {
             return Err("Amazon Redshift does not support DROP EXTENSION".to_string());
@@ -1269,16 +1306,23 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Issues `COMMIT` on the pool, ignoring errors since a pooled connection may
+    /// not have an open transaction.
     async fn commit(&self) -> Result<(), String> {
         let _ = sqlx::query("COMMIT").execute(&self.pool).await;
         Ok(())
     }
 
+    /// Issues `ROLLBACK` on the pool, ignoring errors since a pooled connection
+    /// may not have an open transaction.
     async fn rollback(&self) -> Result<(), String> {
         let _ = sqlx::query("ROLLBACK").execute(&self.pool).await;
         Ok(())
     }
 
+    /// Searches the connection for matches, capped at `max_rows` hits. In metadata
+    /// mode matches table and column names; otherwise scans up to 200 sample rows
+    /// per table for matching cell values.
     async fn search(
         &self,
         connection_id: &str,
@@ -1364,10 +1408,14 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(hits)
     }
 
+    /// Closes the underlying connection pool.
     async fn close(&self) {
         self.pool.close().await;
     }
 
+    /// Returns full details for one role from `pg_roles` (attributes, connection
+    /// limit, validity, description) plus its members, memberships, and a generated
+    /// `CREATE ROLE` DDL.
     async fn get_role_details(&self, role_name: &str) -> Result<RoleDetailInfo, String> {
         let row = sqlx::query(
             "SELECT
@@ -1481,6 +1529,8 @@ impl DatabaseAdapter for PostgresAdapter {
         })
     }
 
+    /// Creates a role via `CREATE ROLE` with `LOGIN`/`NOLOGIN` and an optional
+    /// escaped password, returning the generated SQL.
     async fn create_role(&self, req: &CreateRoleRequest) -> Result<String, String> {
         let name = req.name.trim();
         if name.is_empty() {
@@ -1500,6 +1550,9 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Updates a role's attributes via `ALTER ROLE` and syncs its `COMMENT`,
+    /// returning both statements. An unset validity date is written as
+    /// `VALID UNTIL 'infinity'`.
     async fn update_role(&self, req: &UpdateRoleRequest) -> Result<String, String> {
         let name = req.name.trim();
         if name.is_empty() {
@@ -1556,6 +1609,7 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(statements.join(";\n"))
     }
 
+    /// Drops a role via `DROP ROLE` and returns the generated SQL.
     async fn drop_role(&self, role_name: &str) -> Result<String, String> {
         let name = role_name.trim();
         if name.is_empty() {
@@ -1569,6 +1623,8 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Grants or revokes a member's membership in a role via `GRANT`/`REVOKE`,
+    /// returning the generated SQL.
     async fn set_role_membership(
         &self,
         role_name: &str,
@@ -1597,6 +1653,9 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Returns the privilege entries for a role on a schema-qualified object,
+    /// choosing the privilege set by object type (table, sequence, or function)
+    /// and reading grant options from `aclexplode` for each privilege.
     async fn get_role_permissions(
         &self,
         role_name: &str,
@@ -1702,6 +1761,9 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(entries)
     }
 
+    /// Applies the requested revokes then grants for a role on a schema-qualified
+    /// object, adding `WITH GRANT OPTION` where requested, and returns the
+    /// generated statements joined by semicolons.
     async fn update_role_permissions(
         &self,
         req: &RolePermissionUpdateRequest,
@@ -1759,6 +1821,8 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(statements.join(";\n"))
     }
 
+    /// Creates a tablespace via `CREATE TABLESPACE` with an optional owner and a
+    /// required location path, returning the generated SQL.
     async fn create_tablespace(&self, req: &CreateTablespaceRequest) -> Result<String, String> {
         let name = req.name.trim();
         let location = req.location.trim();
@@ -1783,6 +1847,7 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Drops a tablespace by name via `DROP TABLESPACE`, returning the generated SQL.
     async fn drop_tablespace(&self, name: &str) -> Result<String, String> {
         let n = name.trim();
         if n.is_empty() {
@@ -1796,6 +1861,8 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Creates an event trigger on a DDL event, optionally filtered by a tag list
+    /// and invoking the named function; returns the generated SQL.
     async fn create_event_trigger(
         &self,
         req: &CreateEventTriggerRequest,
@@ -1838,6 +1905,8 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Drops an event trigger by name via `DROP EVENT TRIGGER`, returning the
+    /// generated SQL.
     async fn drop_event_trigger(&self, name: &str) -> Result<String, String> {
         let n = name.trim();
         if n.is_empty() {
@@ -1851,6 +1920,9 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Creates (or replaces) a function, optionally schema-qualified, with a
+    /// dollar-quoted body and a language defaulting to `plpgsql`; returns the
+    /// generated SQL.
     async fn create_function(&self, req: &CreateFunctionRequest) -> Result<String, String> {
         let name = req.name.trim();
         let return_type = req.return_type.trim();
@@ -1889,6 +1961,8 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Drops a function via `DROP FUNCTION IF EXISTS`, optionally cascading. A name
+    /// carrying an argument signature is kept verbatim, otherwise it is quoted.
     async fn drop_function(
         &self,
         schema: Option<&str>,
@@ -1927,6 +2001,9 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Creates a table trigger with timing, events, ROW/STATEMENT granularity, an
+    /// optional WHEN condition, and optional schema qualification, returning the
+    /// generated SQL.
     async fn create_trigger(&self, req: &CreateTriggerRequest) -> Result<String, String> {
         let name = req.name.trim();
         let table = req.table_name.trim();
@@ -1989,6 +2066,8 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Drops a trigger from its table via `DROP TRIGGER IF EXISTS`, optionally
+    /// cascading, and returns the generated SQL.
     async fn drop_trigger(
         &self,
         schema: Option<&str>,
@@ -2031,6 +2110,8 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Creates (or replaces) a view backed by a SELECT query, supporting
+    /// schema-qualified names, and returns the generated SQL.
     async fn create_view(&self, req: &CreateViewRequest) -> Result<String, String> {
         let name = req.name.trim();
         let query = req.query.trim().trim_end_matches(';');
@@ -2060,6 +2141,9 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Returns the stored view definition via `pg_get_viewdef`, trimmed of its
+    /// trailing semicolon. A `schema.view` name overrides the schema argument,
+    /// which defaults to `public`.
     async fn get_view_definition(
         &self,
         schema: Option<&str>,
@@ -2085,6 +2169,8 @@ impl DatabaseAdapter for PostgresAdapter {
             .ok_or_else(|| format!("View '{}.{}' not found", sch, view_name))
     }
 
+    /// Drops a view via `DROP VIEW IF EXISTS`, optionally cascading, and returns the
+    /// generated SQL.
     async fn drop_view(
         &self,
         schema: Option<&str>,
@@ -2117,6 +2203,9 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Creates a logical replication publication for all tables or a schema-quoted
+    /// table list, limited to the requested publish operations
+    /// (insert/update/delete/truncate); returns the generated SQL.
     async fn create_publication(&self, req: &CreatePublicationRequest) -> Result<String, String> {
         let name = req.name.trim();
         if name.is_empty() {
@@ -2164,6 +2253,8 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Drops a publication via `DROP PUBLICATION IF EXISTS`, optionally cascading,
+    /// and returns the generated SQL.
     async fn drop_publication(&self, name: &str, cascade: bool) -> Result<String, String> {
         let n = name.trim();
         if n.is_empty() {
@@ -2181,6 +2272,8 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Reconstructs the `CREATE PUBLICATION` DDL for a named publication from
+    /// `pg_publication` and `pg_publication_tables`.
     async fn get_publication_ddl(&self, name: &str) -> Result<String, String> {
         let n = name.trim();
         if n.is_empty() {
@@ -2240,6 +2333,9 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(ddl)
     }
 
+    /// Creates a logical replication subscription with an escaped connection string,
+    /// quoted publications, and optional WITH options (enabled, copy_data,
+    /// create_slot, slot_name); returns the generated SQL.
     async fn create_subscription(&self, req: &CreateSubscriptionRequest) -> Result<String, String> {
         let name = req.name.trim();
         let conn_info = req.connection_info.trim();
@@ -2298,6 +2394,9 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Alters an existing subscription by diffing the request against its
+    /// `pg_subscription` row, disabling first and re-enabling last when needed;
+    /// returns the executed statements joined by semicolons.
     async fn update_subscription(&self, req: &UpdateSubscriptionRequest) -> Result<String, String> {
         let name = req.name.trim();
         if name.is_empty() {
@@ -2413,6 +2512,8 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(statements.join(";\n"))
     }
 
+    /// Drops a subscription via `DROP SUBSCRIPTION IF EXISTS`, optionally cascading,
+    /// and returns the generated SQL.
     async fn drop_subscription(&self, name: &str, cascade: bool) -> Result<String, String> {
         let n = name.trim();
         if n.is_empty() {
@@ -2430,6 +2531,8 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Enables or disables a subscription via `ALTER SUBSCRIPTION ... ENABLE` or
+    /// `DISABLE`, returning the generated SQL.
     async fn set_subscription_enabled(
         &self,
         name: &str,
@@ -2448,6 +2551,8 @@ impl DatabaseAdapter for PostgresAdapter {
         Ok(sql)
     }
 
+    /// Reconstructs the `CREATE SUBSCRIPTION` DDL for a named subscription from its
+    /// `pg_subscription` row.
     async fn get_subscription_ddl(&self, name: &str) -> Result<String, String> {
         let n = name.trim();
         if n.is_empty() {

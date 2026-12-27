@@ -138,6 +138,7 @@ export interface PivotChartResult {
   sourceRowCount: number;
 }
 
+/** Parses a cell value into a finite number (stripping thousands separators), or returns `null`. */
 export function parseNumericValue(val: ExportCellValue): number | null {
   if (val === null || val === undefined || val === "") return null;
   if (typeof val === "number") return Number.isFinite(val) ? val : null;
@@ -148,6 +149,7 @@ export function parseNumericValue(val: ExportCellValue): number | null {
   return Number.isFinite(num) ? num : null;
 }
 
+/** Checks whether a column contains numeric data based on its declared type or sampled row values. */
 export function isNumericColumn(
   columns: QueryColumn[],
   rows: ExportCellValue[][],
@@ -186,6 +188,7 @@ export interface AutoChartSuggestion {
   config: PivotChartConfig;
 }
 
+/** Checks whether a column looks like a date/time field based on its name, type, or sampled ISO-like values. */
 function isDateLikeColumn(col: QueryColumn, rows: ExportCellValue[][], colIdx: number): boolean {
   const name = col.name.toLowerCase();
   const dt = (col.dataType || "").toLowerCase();
@@ -420,6 +423,7 @@ export function generateAutoChartSuggestions(
   return suggestions;
 }
 
+/** Returns a sensible default {@link PivotChartConfig} inferred from the dataset's columns and rows. */
 export function suggestDefaultPivotConfig(
   columns: QueryColumn[],
   rows: ExportCellValue[][],
@@ -463,6 +467,7 @@ export function suggestDefaultPivotConfig(
   };
 }
 
+/** Aggregates an array of numeric values using the specified {@link PivotAggregation} function. */
 function aggregateValues(nums: number[], agg: PivotAggregation): number {
   if (nums.length === 0) return 0;
   switch (agg) {
@@ -479,6 +484,7 @@ function aggregateValues(nums: number[], agg: PivotAggregation): number {
   }
 }
 
+/** Formats a number into a compact human-readable string (e.g., `1.2K`, `3.45M`, `2.10B`). */
 export function formatCompactNumber(val: number): string {
   if (!Number.isFinite(val)) return "0";
   const abs = Math.abs(val);
@@ -724,6 +730,7 @@ export function buildPivotChartData(
   };
 }
 
+/** Escapes XML special characters for safe embedding inside SVG markup. */
 function escapeXml(str: string): string {
   return String(str)
     .replace(/&/g, "&amp;")
@@ -1122,6 +1129,7 @@ export interface ExcelChartSheetItem {
   imagePng?: Uint8Array;
 }
 
+/** Generates a valid, unique Excel worksheet name within `workbook` derived from `baseName`. */
 function makeUniqueSheetName(workbook: ExcelJS.Workbook, baseName: string): string {
   const clean = sanitizeSheetName(baseName);
   if (!workbook.getWorksheet(clean)) return clean;
@@ -1133,6 +1141,7 @@ function makeUniqueSheetName(workbook: ExcelJS.Workbook, baseName: string): stri
   return `${clean.slice(0, 26)}_${Date.now().toString().slice(-4)}`;
 }
 
+/** Appends a dedicated `Chart_*` worksheet and formatted `Pivot_*` data worksheet for `item`. */
 function appendChartAndPivotSheets(
   workbook: ExcelJS.Workbook,
   item: ExcelChartSheetItem,

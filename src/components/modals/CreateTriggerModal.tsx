@@ -14,6 +14,7 @@ const TIMINGS = ["BEFORE", "AFTER", "INSTEAD OF"] as const;
 const PG_EVENTS = ["INSERT", "UPDATE", "DELETE", "TRUNCATE"] as const;
 const BASIC_EVENTS = ["INSERT", "UPDATE", "DELETE"] as const;
 
+/** Modal form with live SQL preview for creating a table trigger across supported SQL engines. */
 export function CreateTriggerModal({
   connectionId,
   defaultSchema,
@@ -60,6 +61,7 @@ export function CreateTriggerModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /** Toggles a trigger event (multi-select for PostgreSQL, single-select for other engines). */
   const toggleEvent = (ev: string) => {
     if (!isPg) {
       setEvents([ev]);
@@ -106,6 +108,7 @@ export function CreateTriggerModal({
     events.length > 0 &&
     (isPg ? Boolean(functionName.trim()) : Boolean(body.trim()));
 
+  /** Submits the create-trigger request, refreshes schema and table metadata, and closes the modal. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit) return;

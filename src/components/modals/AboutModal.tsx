@@ -2,6 +2,7 @@ import React from "react";
 import { Database, ExternalLink, Info, Scale, X } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 
+/** Displays application version, attribution, license, and repository details for FerroLensDB. */
 export const AboutModal: React.FC = () => {
   const setModal = useAppStore((s) => s.setModal);
 

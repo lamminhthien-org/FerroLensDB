@@ -28,9 +28,17 @@ use uuid::Uuid;
 
 #[async_trait]
 pub trait DatabaseAdapter: Send + Sync {
+    /// Returns the database engine this adapter handles (Postgres / MySQL /
+    /// SQLite / MongoDB / DocumentDB / Redshift).
     fn engine(&self) -> DbEngine;
+    /// Returns schema metadata (tables, views, indexes, sequences, triggers,
+    /// and engine-specific objects) for the given connection id.
     async fn get_schema_metadata(&self, connection_id: &str) -> Result<SchemaMetadata, String>;
+    /// Returns detailed metadata for one table: columns, keys, foreign keys,
+    /// indexes, incoming references, triggers, and DDL.
     async fn get_table_metadata(&self, table_name: &str) -> Result<TableMetadata, String>;
+    /// Fetches one page of rows from a table with optional WHERE / ORDER BY /
+    /// LIMIT / OFFSET.
     async fn query_table_data(
         &self,
         table_name: &str,
@@ -39,12 +47,18 @@ pub trait DatabaseAdapter: Send + Sync {
         limit: i64,
         offset: i64,
     ) -> Result<QueryResult, String>;
+    /// Returns the most frequent distinct values (with counts) for a column,
+    /// used to populate the grid's column filter menu.
     async fn get_distinct_values(
         &self,
         table_name: &str,
         column_name: &str,
     ) -> Result<Vec<DistinctValueCount>, String>;
+    /// Executes arbitrary SQL against the live connection and returns rows or
+    /// affected row count.
     async fn execute_sql(&self, sql: &str) -> Result<QueryResult, String>;
+    /// Like `execute_sql`, but optionally scoped to a named schema first. Defaults
+    /// to delegating to `execute_sql`.
     async fn execute_sql_in_schema(
         &self,
         sql: &str,
@@ -52,6 +66,8 @@ pub trait DatabaseAdapter: Send + Sync {
     ) -> Result<QueryResult, String> {
         self.execute_sql(sql).await
     }
+    /// Applies grid edits (cell updates, inserts, deletes) to a table and
+    /// returns the generated SQL statements.
     async fn apply_table_edits(
         &self,
         table_name: &str,
@@ -59,12 +75,22 @@ pub trait DatabaseAdapter: Send + Sync {
         inserts: &[HashMap<String, serde_json::Value>],
         deletes: &[HashMap<String, serde_json::Value>],
     ) -> Result<Vec<String>, String>;
+    /// Lists installed database extensions (e.g. PostgreSQL extensions).
     async fn list_extensions(&self) -> Result<Vec<ExtensionInfo>, String>;
+    /// Installs a database extension (PostgreSQL: `CREATE EXTENSION`; MySQL:
+    /// `INSTALL PLUGIN`/`INSTALL COMPONENT`). Returns the executed SQL.
     async fn install_extension(&self, name: &str, schema: Option<&str>) -> Result<String, String>;
+    /// Updates an installed extension (PostgreSQL: `ALTER EXTENSION ... UPDATE`;
+    /// MySQL upgrades require server package updates).
     async fn update_extension(&self, name: &str) -> Result<String, String>;
+    /// Drops an installed extension.
     async fn drop_extension(&self, name: &str) -> Result<String, String>;
+    /// Commits the current transaction on the connection (no-op if not in one).
     async fn commit(&self) -> Result<(), String>;
+    /// Rollbacks the current transaction on the connection (no-op if not in one).
     async fn rollback(&self) -> Result<(), String>;
+    /// Searches across tables (and columns / row data, depending on `mode`) for
+    /// matches to `query`, returning `SearchHit` entries.
     async fn search(
         &self,
         connection_id: &str,
@@ -74,21 +100,32 @@ pub trait DatabaseAdapter: Send + Sync {
         max_rows: i64,
         case_sensitive: bool,
     ) -> Result<Vec<SearchHit>, String>;
+    /// Closes the underlying connection pool / client / file handle.
     async fn close(&self);
 
     // PostgreSQL / Redshift Roles, Permissions, Tablespaces, Event Triggers
+    /// Returns RoleDetailInfo for a single role (oid, permissions, member lists,
+    /// DDL). Only supported on PostgreSQL/Redshift connections.
     async fn get_role_details(&self, _role_name: &str) -> Result<RoleDetailInfo, String> {
         Err("Role management is only supported on PostgreSQL/Redshift connections".to_string())
     }
+    /// Creates a PostgreSQL/Redshift role with the requested options. Only
+    /// supported on PostgreSQL/Redshift connections.
     async fn create_role(&self, _req: &CreateRoleRequest) -> Result<String, String> {
         Err("Role management is only supported on PostgreSQL/Redshift connections".to_string())
     }
+    /// Updates an existing PostgreSQL/Redshift role's attributes. Only supported
+    /// on PostgreSQL/Redshift connections.
     async fn update_role(&self, _req: &UpdateRoleRequest) -> Result<String, String> {
         Err("Role management is only supported on PostgreSQL/Redshift connections".to_string())
     }
+    /// Drops a PostgreSQL/Redshift role. Only supported on PostgreSQL/Redshift
+    /// connections.
     async fn drop_role(&self, _role_name: &str) -> Result<String, String> {
         Err("Role management is only supported on PostgreSQL/Redshift connections".to_string())
     }
+    /// Grants or revokes role membership on PostgreSQL/Redshift. Only supported
+    /// on PostgreSQL/Redshift connections.
     async fn set_role_membership(
         &self,
         _role_name: &str,
@@ -97,6 +134,8 @@ pub trait DatabaseAdapter: Send + Sync {
     ) -> Result<String, String> {
         Err("Role management is only supported on PostgreSQL/Redshift connections".to_string())
     }
+    /// Returns privileges granted to a role on a schema-qualified object. Only
+    /// supported on PostgreSQL/Redshift connections.
     async fn get_role_permissions(
         &self,
         _role_name: &str,
@@ -106,32 +145,46 @@ pub trait DatabaseAdapter: Send + Sync {
     ) -> Result<Vec<RolePermissionEntry>, String> {
         Err("Role permissions are only supported on PostgreSQL/Redshift connections".to_string())
     }
+    /// Updates role-level object permissions (grant/revoke) on PostgreSQL/Redshift.
+    /// Only supported on PostgreSQL/Redshift connections.
     async fn update_role_permissions(
         &self,
         _req: &RolePermissionUpdateRequest,
     ) -> Result<String, String> {
         Err("Role permissions are only supported on PostgreSQL/Redshift connections".to_string())
     }
+    /// Creates a PostgreSQL tablespace. Only supported on PostgreSQL/Redshift
+    /// connections.
     async fn create_tablespace(&self, _req: &CreateTablespaceRequest) -> Result<String, String> {
         Err("Tablespace management is only supported on PostgreSQL/Redshift connections".to_string())
     }
+    /// Drops a PostgreSQL tablespace by name. Only supported on PostgreSQL/Redshift
+    /// connections.
     async fn drop_tablespace(&self, _name: &str) -> Result<String, String> {
         Err("Tablespace management is only supported on PostgreSQL/Redshift connections".to_string())
     }
+    /// Creates a PostgreSQL event trigger. Only supported on PostgreSQL/Redshift
+    /// connections.
     async fn create_event_trigger(
         &self,
         _req: &CreateEventTriggerRequest,
     ) -> Result<String, String> {
         Err("Event trigger management is only supported on PostgreSQL/Redshift connections".to_string())
     }
+    /// Drops a PostgreSQL event trigger by name. Only supported on PostgreSQL/Redshift
+    /// connections.
     async fn drop_event_trigger(&self, _name: &str) -> Result<String, String> {
         Err("Event trigger management is only supported on PostgreSQL/Redshift connections".to_string())
     }
 
     // Stored Functions & Table Triggers
+    /// Creates (or replaces) a stored function. Only supported on certain
+    /// engines; returns Err on unsupported engines.
     async fn create_function(&self, _req: &CreateFunctionRequest) -> Result<String, String> {
         Err("Stored function creation is not supported on this database engine".to_string())
     }
+    /// Drops a stored function by name. Only supported on certain engines;
+    /// returns Err on unsupported engines.
     async fn drop_function(
         &self,
         _schema: Option<&str>,
@@ -140,9 +193,13 @@ pub trait DatabaseAdapter: Send + Sync {
     ) -> Result<String, String> {
         Err("Stored function deletion is not supported on this database engine".to_string())
     }
+    /// Creates a trigger on a table. Only supported on certain engines;
+    /// returns Err on unsupported engines.
     async fn create_trigger(&self, _req: &CreateTriggerRequest) -> Result<String, String> {
         Err("Trigger creation is not supported on this database engine".to_string())
     }
+    /// Drops a trigger by name (optionally schema-qualified). Only supported on
+    /// certain engines; returns Err on unsupported engines.
     async fn drop_trigger(
         &self,
         _schema: Option<&str>,
@@ -154,9 +211,13 @@ pub trait DatabaseAdapter: Send + Sync {
     }
 
     // Views
+    /// Creates (or replaces) a view with a SELECT query. Only supported on certain
+    /// engines; returns Err on unsupported engines.
     async fn create_view(&self, _req: &CreateViewRequest) -> Result<String, String> {
         Err("View creation is not supported on this database engine".to_string())
     }
+    /// Returns the stored view definition. Only supported on certain engines;
+    /// returns Err on unsupported engines.
     async fn get_view_definition(
         &self,
         _schema: Option<&str>,
@@ -164,6 +225,8 @@ pub trait DatabaseAdapter: Send + Sync {
     ) -> Result<String, String> {
         Err("View definition lookup is not supported on this database engine".to_string())
     }
+    /// Drops a view by name (optionally schema-qualified). Only supported on
+    /// certain engines; returns Err on unsupported engines.
     async fn drop_view(
         &self,
         _schema: Option<&str>,
@@ -174,30 +237,45 @@ pub trait DatabaseAdapter: Send + Sync {
     }
 
     // Publications & Subscriptions (PostgreSQL logical replication)
+    /// Creates a PostgreSQL logical replication publication. Only supported on
+    /// PostgreSQL connections.
     async fn create_publication(&self, _req: &CreatePublicationRequest) -> Result<String, String> {
         Err("Publications are only supported on PostgreSQL".to_string())
     }
+    /// Drops a publication by name (optionally cascade). Only supported on
+    /// PostgreSQL connections.
     async fn drop_publication(&self, _name: &str, _cascade: bool) -> Result<String, String> {
         Err("Publications are only supported on PostgreSQL".to_string())
     }
+    /// Returns the CREATE PUBLICATION DDL for a named publication. Only supported
+    /// on PostgreSQL connections.
     async fn get_publication_ddl(&self, _name: &str) -> Result<String, String> {
         Err("Publications are only supported on PostgreSQL".to_string())
     }
+    /// Creates a PostgreSQL logical replication subscription to a remote
+    /// database. Only supported on PostgreSQL connections.
     async fn create_subscription(
         &self,
         _req: &CreateSubscriptionRequest,
     ) -> Result<String, String> {
         Err("Subscriptions are only supported on PostgreSQL".to_string())
     }
+    /// Updates an existing subscription (connection info, publications, enabled
+    /// state, slot name, refresh flag, rename). Only supported on PostgreSQL
+    /// connections.
     async fn update_subscription(
         &self,
         _req: &UpdateSubscriptionRequest,
     ) -> Result<String, String> {
         Err("Subscriptions are only supported on PostgreSQL".to_string())
     }
+    /// Drops a subscription by name (optionally cascade). Only supported on
+    /// PostgreSQL connections.
     async fn drop_subscription(&self, _name: &str, _cascade: bool) -> Result<String, String> {
         Err("Subscriptions are only supported on PostgreSQL".to_string())
     }
+    /// Enables or disables a subscription via ALTER SUBSCRIPTION ... ENABLE /
+    /// DISABLE. Only supported on PostgreSQL connections.
     async fn set_subscription_enabled(
         &self,
         _name: &str,
@@ -205,6 +283,8 @@ pub trait DatabaseAdapter: Send + Sync {
     ) -> Result<String, String> {
         Err("Subscriptions are only supported on PostgreSQL".to_string())
     }
+    /// Returns the CREATE SUBSCRIPTION DDL for a named subscription. Only supported
+    /// on PostgreSQL connections.
     async fn get_subscription_ddl(&self, _name: &str) -> Result<String, String> {
         Err("Subscriptions are only supported on PostgreSQL".to_string())
     }
@@ -219,6 +299,8 @@ pub struct AppState {
 const MAX_HISTORY_ENTRIES: usize = 500;
 
 impl AppState {
+    /// Creates new application state, loading and capping any existing query
+    /// history at 500 entries.
     pub fn new() -> Self {
         let mut initial_history = storage::load_history().unwrap_or_default();
         if initial_history.len() > MAX_HISTORY_ENTRIES {
@@ -232,6 +314,8 @@ impl AppState {
         }
     }
 
+    /// Looks up an active adapter by connection id, returning an error if the
+    /// connection is not currently open.
     pub async fn get_adapter(&self, connection_id: &str) -> Result<Arc<dyn DatabaseAdapter>, String> {
         let map = self.active_connections.read().await;
         map.get(connection_id)
@@ -239,6 +323,8 @@ impl AppState {
             .ok_or_else(|| format!("Connection '{}' is not connected", connection_id))
     }
 
+    /// Logs a single executed query to history: id, connection id, timestamp,
+    /// detected query type, SQL, duration, row count, and result string.
     pub async fn log_query(
         &self,
         connection_id: &str,
@@ -261,6 +347,8 @@ impl AppState {
         self.log_queries_batch(vec![entry]).await;
     }
 
+    /// Logs a batch of query history entries, capping total history at 500
+    /// entries and persisting asynchronously to disk.
     pub async fn log_queries_batch(&self, entries: Vec<QueryHistoryEntry>) {
         if entries.is_empty() {
             return;
@@ -281,6 +369,8 @@ impl AppState {
     }
 }
 
+/// Creates an adapter for a connection config based on its engine (SQLite,
+/// PostgreSQL/Redshift, MySQL, or MongoDB/DocumentDB).
 pub async fn create_adapter(config: &ConnectionConfig) -> Result<Arc<dyn DatabaseAdapter>, String> {
     match config.engine {
         DbEngine::Sqlite => {
@@ -302,6 +392,8 @@ pub async fn create_adapter(config: &ConnectionConfig) -> Result<Arc<dyn Databas
     }
 }
 
+/// Classifies a SQL statement by its first keyword into SELECT / INSERT /
+/// UPDATE / DELETE / DDL / TX, falling back to the keyword itself.
 pub fn detect_query_type(sql: &str) -> String {
     let first = sql
         .trim()
@@ -322,12 +414,16 @@ pub fn detect_query_type(sql: &str) -> String {
     }
 }
 
+/// Quotes a SQL identifier with the given quote character, escaping any
+/// embedded quote by doubling it (safe for table / column names).
 pub fn quote_ident(ident: &str, quote_char: char) -> String {
     let q = quote_char.to_string();
     let escaped = ident.replace(&q, &format!("{}{}", q, q));
     format!("{}{}{}", q, escaped, q)
 }
 
+/// Renders a JSON value as a SQL literal (NULL / TRUE / FALSE / numbers /
+/// strings with single-quote escaping).
 pub fn sql_literal(val: &serde_json::Value) -> String {
     match val {
         serde_json::Value::Null => "NULL".to_string(),
@@ -344,6 +440,9 @@ pub fn sql_literal(val: &serde_json::Value) -> String {
     }
 }
 
+/// Builds UPDATE / INSERT / DELETE statements for grid edits, inserts, and
+/// deletes on a table, validating that every edit/delete carries primary key
+/// values. Returns the generated SQL strings.
 pub fn build_edit_statements(
     table_name: &str,
     quote_char: char,
@@ -424,6 +523,8 @@ pub fn build_edit_statements(
     Ok(statements)
 }
 
+/// Case-sensitive or case-insensitive substring match used by search across
+/// connections.
 pub fn matches_query(haystack: &str, query: &str, case_sensitive: bool) -> bool {
     if case_sensitive {
         haystack.contains(query)

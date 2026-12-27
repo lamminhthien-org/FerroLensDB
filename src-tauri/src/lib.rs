@@ -20,6 +20,9 @@ use tauri::{
     Emitter,
 };
 
+/// Builds and starts the Tauri desktop application: registers the dialog and
+/// fs plugins, installs the native macOS menu, manages shared [`AppState`],
+/// and wires every IPC command handler exposed to the React frontend.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()

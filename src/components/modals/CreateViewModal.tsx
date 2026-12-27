@@ -10,6 +10,7 @@ interface CreateViewModalProps {
   onClose: () => void;
 }
 
+/** Modal form with live SQL preview for creating or editing a database view. */
 export function CreateViewModal({
   connectionId,
   defaultSchema,
@@ -87,6 +88,7 @@ export function CreateViewModal({
 
   if (!connectionId) return null;
 
+  /** Submits the create/replace view request, refreshes schema metadata, and closes the modal. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !query.trim()) return;

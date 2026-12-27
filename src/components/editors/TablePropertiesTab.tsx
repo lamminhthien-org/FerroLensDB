@@ -96,6 +96,7 @@ const SQL_KEYWORDS = new Set([
   "END",
 ]);
 
+/** Tokenizes a SQL string and returns syntax-highlighted React nodes for display. */
 function highlightSql(sql: string): React.ReactNode[] {
   const tokens: React.ReactNode[] = [];
   const regex =
@@ -142,6 +143,7 @@ function highlightSql(sql: string): React.ReactNode[] {
   return tokens;
 }
 
+/** Renders the table properties view with vertical sub-sections for columns, keys, foreign keys, indexes, references, triggers, DDL, and virtual items. */
 export const TablePropertiesTab: React.FC<TablePropertiesTabProps> = ({
   metadata,
   loading,
@@ -177,6 +179,7 @@ export const TablePropertiesTab: React.FC<TablePropertiesTabProps> = ({
     );
   }, [metadata, selectedTriggerName]);
 
+  /** Copies the selected trigger's SQL definition to the clipboard. */
   const handleCopyTriggerDef = async () => {
     if (!selectedTrigger?.definition) return;
     try {
@@ -268,6 +271,7 @@ export const TablePropertiesTab: React.FC<TablePropertiesTabProps> = ({
     }
   }, [metadata, section]);
 
+  /** Copies the table's generated DDL statement to the clipboard. */
   const handleCopyDdl = () => {
     if (!metadata?.ddl) return;
     navigator.clipboard.writeText(metadata.ddl);

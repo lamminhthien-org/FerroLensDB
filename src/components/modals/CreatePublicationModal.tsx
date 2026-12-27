@@ -8,6 +8,7 @@ interface CreatePublicationModalProps {
   onClose: () => void;
 }
 
+/** Modal form with live SQL preview for creating a PostgreSQL logical replication publication. */
 export function CreatePublicationModal({
   connectionId,
   onClose,
@@ -79,12 +80,14 @@ export function CreatePublicationModal({
 
   if (!connectionId) return null;
 
+  /** Toggles inclusion of a table in the publication's selected table list. */
   const toggleTable = (tbl: string) => {
     setSelectedTables((prev) =>
       prev.includes(tbl) ? prev.filter((x) => x !== tbl) : [...prev, tbl]
     );
   };
 
+  /** Submits the create-publication request, refreshes schema metadata, and closes the modal. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = name.trim();

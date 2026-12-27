@@ -20,11 +20,18 @@ use std::time::Instant;
 use tauri::State;
 use uuid::Uuid;
 
+/// Loads every saved connection configuration from `~/.db-client/connections.json`.
 #[tauri::command]
 pub async fn list_connections() -> Result<Vec<ConnectionConfig>, String> {
     storage::load_connections()
 }
 
+/// Creates or updates a saved connection.
+///
+/// Manages the password lifecycle: a new password is stored in the OS keychain,
+/// a cleared password is deleted, and the existing keychain entry is preserved
+/// when other fields are edited without re-entering the password. The returned
+/// config never contains the raw password.
 #[tauri::command]
 pub async fn save_connection(mut config: ConnectionConfig) -> Result<ConnectionConfig, String> {
     let mut list = storage::load_connections()?;
@@ -63,6 +70,9 @@ pub async fn save_connection(mut config: ConnectionConfig) -> Result<ConnectionC
     Ok(config)
 }
 
+/// Deletes a saved connection by id: closes every active adapter registered
+/// under it (including per-database `id::database` entries), removes its
+/// keychain password, and drops it from `connections.json`.
 #[tauri::command]
 pub async fn delete_connection(
     state: State<'_, AppState>,
@@ -91,6 +101,12 @@ pub async fn delete_connection(
     storage::save_connections(&list)
 }
 
+/// Validates connection settings by opening a temporary adapter, running
+/// `SELECT 1`, and reporting the elapsed time. Falls back to the stored
+/// keychain password when none is supplied.
+/// Validates connection settings by opening a temporary adapter, running
+/// `SELECT 1`, and reporting the elapsed time. Falls back to the stored
+/// keychain password when none is supplied.
 #[tauri::command]
 pub async fn test_connection(mut config: ConnectionConfig) -> Result<String, String> {
     if config.password.as_deref().unwrap_or("").is_empty()
@@ -111,6 +127,12 @@ pub async fn test_connection(mut config: ConnectionConfig) -> Result<String, Str
     ))
 }
 
+/// Opens a connection by id, registers its adapter in shared app state under
+/// both the base id and a `id::database` key, and returns the database's
+/// schema metadata so the frontend can render the object tree.
+/// Opens a connection by id, registers its adapter in shared app state under
+/// both the base id and a `id::database` key, and returns the database's
+/// schema metadata so the frontend can render the object tree.
 #[tauri::command]
 pub async fn connect_db(
     state: State<'_, AppState>,
@@ -151,6 +173,14 @@ pub async fn connect_db(
     Ok(schema)
 }
 
+/// Closes the active adapter(s) for a connection. Accepts either the base
+/// connection id (closes every database of that connection) or an
+/// `id::database` key (closes a single database). The underlying pool is
+/// only closed once no registered entry still references it.
+/// Closes the active adapter(s) for a connection. Accepts either the base
+/// connection id (closes every database of that connection) or an
+/// `id::database` key (closes a single database). The underlying pool is
+/// only closed once no registered entry still references it.
 #[tauri::command]
 pub async fn disconnect_db(
     state: State<'_, AppState>,
@@ -185,6 +215,12 @@ pub async fn disconnect_db(
     Ok(())
 }
 
+/// Connects to a different database on the same server: creates an adapter
+/// for the target database, registers it under `id::database`, and closes
+/// the previously registered adapter if nothing else uses it.
+/// Connects to a different database on the same server: creates an adapter
+/// for the target database, registers it under `id::database`, and closes
+/// the previously registered adapter if nothing else uses it.
 #[tauri::command]
 pub async fn switch_database(
     state: State<'_, AppState>,
@@ -235,6 +271,10 @@ pub async fn switch_database(
     Ok(schema)
 }
 
+/// Returns the schema tree (tables, views, indexes, sequences, triggers, and
+/// engine-specific objects) for an already-connected connection.
+/// Returns the schema tree (tables, views, indexes, sequences, triggers, and
+/// engine-specific objects) for an already-connected connection.
 #[tauri::command]
 pub async fn get_schema_metadata(
     state: State<'_, AppState>,
@@ -244,6 +284,10 @@ pub async fn get_schema_metadata(
     adapter.get_schema_metadata(&connection_id).await
 }
 
+/// Returns detailed metadata for one table or view: columns, keys, foreign
+/// keys, indexes, incoming references, triggers, and DDL.
+/// Returns detailed metadata for one table: columns, keys, foreign keys,
+/// indexes, incoming references, triggers, and DDL.
 #[tauri::command]
 pub async fn get_table_metadata(
     state: State<'_, AppState>,
@@ -254,6 +298,10 @@ pub async fn get_table_metadata(
     adapter.get_table_metadata(&table_name).await
 }
 
+/// Fetches one page of rows from a table with optional WHERE / ORDER BY,
+/// logging the query to history on both success and failure.
+/// Fetches one page of rows from a table with optional WHERE / ORDER BY,
+/// logging the query to history on both success and failure.
 #[tauri::command]
 pub async fn query_table_data(
     state: State<'_, AppState>,
@@ -301,6 +349,10 @@ pub async fn query_table_data(
     res
 }
 
+/// Returns the most frequent distinct values (with counts) of a column —
+/// used to populate the grid's column filter menu.
+/// Returns the most frequent distinct values (with counts) of a column —
+/// used to populate the grid's column filter menu.
 #[tauri::command]
 pub async fn get_distinct_values(
     state: State<'_, AppState>,
@@ -312,6 +364,10 @@ pub async fn get_distinct_values(
     adapter.get_distinct_values(&table_name, &column_name).await
 }
 
+/// Executes arbitrary SQL on the active connection (optionally scoped to a
+/// schema) and records the outcome — rows, duration, or error — in history.
+/// Executes arbitrary SQL on the active connection (optionally scoped to a
+/// schema) and records the outcome — rows, duration, or error — in history.
 #[tauri::command]
 pub async fn execute_sql(
     state: State<'_, AppState>,
@@ -345,6 +401,10 @@ pub async fn execute_sql(
     res
 }
 
+/// Applies grid edits (cell updates, inserts, deletes) to a table and logs
+/// each generated SQL statement to query history.
+/// Applies grid edits (cell updates, inserts, deletes) to a table and logs
+/// each generated SQL statement to query history.
 #[tauri::command]
 pub async fn apply_table_edits(
     state: State<'_, AppState>,
@@ -380,6 +440,10 @@ pub async fn apply_table_edits(
     res
 }
 
+/// Sets the transaction mode (Auto / Manual / Smart) for a connection — it's
+/// stored in shared app state so it persists while the connection is alive.
+/// Sets the transaction mode (Auto / Manual / Smart) for a connection — it's
+/// stored in shared app state so it persists while the connection is alive.
 #[tauri::command]
 pub async fn set_transaction_mode(
     state: State<'_, AppState>,
@@ -390,6 +454,8 @@ pub async fn set_transaction_mode(
     Ok(())
 }
 
+/// Commits the active transaction on the connected adapter. No-op if the
+/// connection's mode is Auto or Manual.
 #[tauri::command]
 pub async fn commit_transaction(
     state: State<'_, AppState>,
@@ -399,6 +465,8 @@ pub async fn commit_transaction(
     adapter.commit().await
 }
 
+/// Rollbacks the active transaction on the connected adapter. No-op if there
+/// is no active transaction.
 #[tauri::command]
 pub async fn rollback_transaction(
     state: State<'_, AppState>,
@@ -408,6 +476,9 @@ pub async fn rollback_transaction(
     adapter.rollback().await
 }
 
+/// Returns the query execution history for a connection (optionally filtered by
+/// connection id and/or text search on SQL / result / query type). Results are
+/// ordered newest-first.
 #[tauri::command]
 pub async fn get_query_history(
     state: State<'_, AppState>,
@@ -444,6 +515,9 @@ pub async fn get_query_history(
     Ok(filtered)
 }
 
+/// Lists every installed database extension (PostgreSQL: `pg_available_extensions`;
+/// MySQL: `INFORMATION_SCHEMA.PLUGINS` / `mysql.components`) and their
+/// install status. SQLite always returns an empty list.
 #[tauri::command]
 pub async fn list_extensions(
     state: State<'_, AppState>,
@@ -453,6 +527,8 @@ pub async fn list_extensions(
     adapter.list_extensions().await
 }
 
+/// Installs a MySQL plugin/component or a PostgreSQL extension into the live
+/// connection. The returned SQL string is also logged to history.
 #[tauri::command]
 pub async fn install_extension(
     state: State<'_, AppState>,
@@ -468,6 +544,9 @@ pub async fn install_extension(
     Ok(sql)
 }
 
+/// MySQL plugins/components are updated only via server package upgrades; PostgreSQL
+/// extensions are updated with `ALTER EXTENSION ... UPDATE`. Always returns a
+/// friendly message.
 #[tauri::command]
 pub async fn update_extension(
     state: State<'_, AppState>,
@@ -482,6 +561,8 @@ pub async fn update_extension(
     Ok(sql)
 }
 
+/// Uninstalls a MySQL plugin/component or PostgreSQL extension from the live
+/// connection. The returned SQL string is also logged to history.
 #[tauri::command]
 pub async fn drop_extension(
     state: State<'_, AppState>,
@@ -496,11 +577,15 @@ pub async fn drop_extension(
     Ok(sql)
 }
 
+/// Lists all supported database drivers and their metadata.
 #[tauri::command]
 pub async fn list_drivers() -> Result<Vec<DriverInfo>, String> {
     drivers::list_drivers()
 }
 
+/// Searches across one or more connections for tables, columns, or row data
+/// matching the given query string. Returns a flat list of `SearchHit` entries
+/// that the frontend can use to populate its search UI.
 #[tauri::command]
 pub async fn search_database(
     state: State<'_, AppState>,
@@ -531,6 +616,9 @@ pub async fn search_database(
     Ok(all_hits)
 }
 
+/// Returns RoleDetailInfo (oid, description, permissions, member lists, DDL)
+/// for a single role. Role management is only supported on PostgreSQL/Redshift
+/// connections.
 #[tauri::command]
 pub async fn get_role_details(
     state: State<'_, AppState>,
@@ -541,6 +629,9 @@ pub async fn get_role_details(
     adapter.get_role_details(&role_name).await
 }
 
+/// Creates a new PostgreSQL/Redshift role, applying all requested options
+/// (login, superuser, createdb, createrole, inheritance, etc.) and a comment
+/// if supplied. The generated DDL / comment is also logged to history.
 #[tauri::command]
 pub async fn create_role(
     state: State<'_, AppState>,
@@ -555,6 +646,10 @@ pub async fn create_role(
     Ok(sql)
 }
 
+/// Alters an existing PostgreSQL/Redshift role's attributes (superuser, login,
+/// createdb, createrole, inheritance, replication, BYPASSRLS, connection limit,
+/// password, and optional comment). The resulting DDL and comment are also
+/// logged to history.
 #[tauri::command]
 pub async fn update_role(
     state: State<'_, AppState>,
@@ -569,6 +664,8 @@ pub async fn update_role(
     Ok(sql)
 }
 
+/// Drops a PostgreSQL/Redshift role. Fails if the role has members or is owned
+/// by another role. The DDL is also logged to history.
 #[tauri::command]
 pub async fn drop_role(
     state: State<'_, AppState>,
@@ -583,6 +680,8 @@ pub async fn drop_role(
     Ok(sql)
 }
 
+/// Grants or revokes role membership on PostgreSQL/Redshift. Fails if the role
+/// or member doesn't exist. The resulting GRANT/REVOKE is also logged to history.
 #[tauri::command]
 pub async fn set_role_membership(
     state: State<'_, AppState>,
@@ -601,6 +700,11 @@ pub async fn set_role_membership(
     Ok(sql)
 }
 
+/// Returns every privilege granted (or revoked) to a role on a specific schema-
+/// qualified object (table, view, sequence, or function). On PostgreSQL/Redshift,
+/// this queries `pg_class / pg_proc aclexplode` and `has_table_privilege` /
+/// `has_sequence_privilege` for accuracy. Role permissions are only supported on
+/// PostgreSQL/Redshift connections.
 #[tauri::command]
 pub async fn get_role_permissions(
     state: State<'_, AppState>,
@@ -616,6 +720,9 @@ pub async fn get_role_permissions(
         .await
 }
 
+/// Updates role-level object permissions (grant/revoke) on PostgreSQL/Redshift.
+/// The resulting GRANT/REVOKE statements and their success/failure are also
+/// logged to history.
 #[tauri::command]
 pub async fn update_role_permissions(
     state: State<'_, AppState>,
@@ -630,6 +737,8 @@ pub async fn update_role_permissions(
     Ok(sql)
 }
 
+/// Creates a PostgreSQL tablespace (name + LOCATION required, optional owner).
+/// The resulting DDL is also logged to history.
 #[tauri::command]
 pub async fn create_tablespace(
     state: State<'_, AppState>,
@@ -644,6 +753,7 @@ pub async fn create_tablespace(
     Ok(sql)
 }
 
+/// Drops a PostgreSQL tablespace by name.
 #[tauri::command]
 pub async fn drop_tablespace(
     state: State<'_, AppState>,
@@ -658,6 +768,8 @@ pub async fn drop_tablespace(
     Ok(sql)
 }
 
+/// Creates a PostgreSQL event trigger (on a table, event, function name,
+/// and optional WHEN TAG list). The resulting DDL is also logged to history.
 #[tauri::command]
 pub async fn create_event_trigger(
     state: State<'_, AppState>,
@@ -672,6 +784,7 @@ pub async fn create_event_trigger(
     Ok(sql)
 }
 
+/// Drops a PostgreSQL event trigger by name.
 #[tauri::command]
 pub async fn drop_event_trigger(
     state: State<'_, AppState>,
@@ -686,6 +799,9 @@ pub async fn drop_event_trigger(
     Ok(sql)
 }
 
+/// Creates (or replaces) a PostgreSQL function from the request. Validation
+/// requires a non-empty name, return type, and body. The generated SQL is
+/// also logged to history.
 #[tauri::command]
 pub async fn create_function(
     state: State<'_, AppState>,
@@ -700,6 +816,8 @@ pub async fn create_function(
     Ok(sql)
 }
 
+/// Drops a stored function (by name, optionally schema-qualified). The
+/// generated DROP statement is also logged to history.
 #[tauri::command]
 pub async fn drop_function(
     state: State<'_, AppState>,
@@ -718,6 +836,9 @@ pub async fn drop_function(
     Ok(sql)
 }
 
+/// Creates a trigger on a table with timing, events, for-each mode, optional
+/// WHEN condition, and trigger function. The generated SQL is also logged to
+/// history.
 #[tauri::command]
 pub async fn create_trigger(
     state: State<'_, AppState>,
@@ -732,6 +853,8 @@ pub async fn create_trigger(
     Ok(sql)
 }
 
+/// Drops a trigger (by name, optionally schema-qualified). The generated
+/// DROP statement is also logged to history.
 #[tauri::command]
 pub async fn drop_trigger(
     state: State<'_, AppState>,
@@ -756,6 +879,8 @@ pub async fn drop_trigger(
     Ok(sql)
 }
 
+/// Creates (or replaces) a view with a SELECT query. The generated SQL is also
+/// logged to history.
 #[tauri::command]
 pub async fn create_view(
     state: State<'_, AppState>,
@@ -770,6 +895,7 @@ pub async fn create_view(
     Ok(sql)
 }
 
+/// Returns the stored definition (SELECT view definition) for a view.
 #[tauri::command]
 pub async fn get_view_definition(
     state: State<'_, AppState>,
@@ -783,6 +909,8 @@ pub async fn get_view_definition(
         .await
 }
 
+/// Drops a view (optionally schema-qualified, cascade if requested). The
+/// generated DROP statement is also logged to history.
 #[tauri::command]
 pub async fn drop_view(
     state: State<'_, AppState>,
@@ -801,6 +929,9 @@ pub async fn drop_view(
     Ok(sql)
 }
 
+/// Creates a PostgreSQL logical replication publication (all tables or a
+/// selected list, with the chosen publish operations). The generated SQL is
+/// also logged to history.
 #[tauri::command]
 pub async fn create_publication(
     state: State<'_, AppState>,
@@ -815,6 +946,8 @@ pub async fn create_publication(
     Ok(sql)
 }
 
+/// Drops a publication (optionally cascade). The generated DROP statement is
+/// also logged to history.
 #[tauri::command]
 pub async fn drop_publication(
     state: State<'_, AppState>,
@@ -832,6 +965,8 @@ pub async fn drop_publication(
     Ok(sql)
 }
 
+/// Returns the CREATE PUBLICATION DDL for a named publication (tables and
+/// published operations).
 #[tauri::command]
 pub async fn get_publication_ddl(
     state: State<'_, AppState>,
@@ -842,6 +977,9 @@ pub async fn get_publication_ddl(
     adapter.get_publication_ddl(&name).await
 }
 
+/// Creates a PostgreSQL logical replication subscription (to a remote
+/// database via a connection string, on the given publications, with optional
+/// options). The generated SQL is also logged to history.
 #[tauri::command]
 pub async fn create_subscription(
     state: State<'_, AppState>,
@@ -856,6 +994,9 @@ pub async fn create_subscription(
     Ok(sql)
 }
 
+/// Updates an existing subscription: connection info, publications, enabled
+/// state, slot name (or clear), refresh flag, and rename. Only the changed
+/// steps are executed. Resulting statements are joined and returned.
 #[tauri::command]
 pub async fn update_subscription(
     state: State<'_, AppState>,
@@ -872,6 +1013,8 @@ pub async fn update_subscription(
     Ok(sql)
 }
 
+/// Drops a subscription (optionally cascade). The generated DROP statement is
+/// also logged to history.
 #[tauri::command]
 pub async fn drop_subscription(
     state: State<'_, AppState>,
@@ -889,6 +1032,8 @@ pub async fn drop_subscription(
     Ok(sql)
 }
 
+/// Enables or disables a subscription via ALTER SUBSCRIPTION ... ENABLE /
+/// DISABLE. The resulting SQL is also logged to history.
 #[tauri::command]
 pub async fn set_subscription_enabled(
     state: State<'_, AppState>,
@@ -904,6 +1049,8 @@ pub async fn set_subscription_enabled(
     Ok(sql)
 }
 
+/// Returns the CREATE SUBSCRIPTION DDL for a named subscription (connection
+/// string, slot, publications, and options).
 #[tauri::command]
 pub async fn get_subscription_ddl(
     state: State<'_, AppState>,
@@ -914,6 +1061,8 @@ pub async fn get_subscription_ddl(
     adapter.get_subscription_ddl(&name).await
 }
 
+/// Persists a temporary SQL script to `~/.db-client/tmp-scripts/<safe-name>`
+/// and returns the resulting file path.
 #[tauri::command]
 pub async fn save_tmp_script_file(file_name: String, content: String) -> Result<String, String> {
     tokio::task::spawn_blocking(move || storage::save_tmp_script_file(&file_name, &content))
@@ -921,6 +1070,8 @@ pub async fn save_tmp_script_file(file_name: String, content: String) -> Result<
         .map_err(|e| format!("Task join error: {}", e))?
 }
 
+/// Writes a script file at the given path, creating parent directories if
+/// needed. Returns the path written.
 #[tauri::command]
 pub async fn write_script_file(path: String, content: String) -> Result<String, String> {
     tokio::task::spawn_blocking(move || storage::write_script_file(&path, &content))
@@ -928,6 +1079,7 @@ pub async fn write_script_file(path: String, content: String) -> Result<String, 
         .map_err(|e| format!("Task join error: {}", e))?
 }
 
+/// Reads and returns the contents of a script file.
 #[tauri::command]
 pub async fn read_script_file(path: String) -> Result<String, String> {
     tokio::task::spawn_blocking(move || storage::read_script_file(&path))
@@ -935,11 +1087,14 @@ pub async fn read_script_file(path: String) -> Result<String, String> {
         .map_err(|e| format!("Task join error: {}", e))?
 }
 
+/// Loads all saved SQL script bookmarks from disk.
 #[tauri::command]
 pub async fn list_script_bookmarks() -> Result<Vec<ScriptBookmark>, String> {
     storage::load_script_bookmarks()
 }
 
+/// Creates or updates a script bookmark (id, name, file path, connection,
+/// database, and creation time are defaulted when missing).
 #[tauri::command]
 pub async fn save_script_bookmark(mut bookmark: ScriptBookmark) -> Result<ScriptBookmark, String> {
     let mut list = storage::load_script_bookmarks()?;
@@ -964,6 +1119,7 @@ pub async fn save_script_bookmark(mut bookmark: ScriptBookmark) -> Result<Script
     Ok(bookmark)
 }
 
+/// Deletes a script bookmark by id and persists the updated list.
 #[tauri::command]
 pub async fn delete_script_bookmark(bookmark_id: String) -> Result<(), String> {
     let mut list = storage::load_script_bookmarks()?;
@@ -971,6 +1127,8 @@ pub async fn delete_script_bookmark(bookmark_id: String) -> Result<(), String> {
     storage::save_script_bookmarks(&list)
 }
 
+/// Reveals a file in the OS file manager (Finder / Explorer / default
+/// file manager). Fails if the file does not exist.
 #[tauri::command]
 pub async fn reveal_in_file_manager(path: String) -> Result<(), String> {
     let target = std::path::Path::new(&path);

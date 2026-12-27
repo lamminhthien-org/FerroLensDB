@@ -652,6 +652,7 @@ export function parseWhereConditions(sql: string): WhereCondition[] {
   return conditions;
 }
 
+/** Converts a numeric value or numeric string to a number, returning `null` otherwise. */
 function toNumberIfNumeric(val: unknown): number | null {
   if (typeof val === "number" && !Number.isNaN(val)) return val;
   if (typeof val === "string" && val.trim() !== "") {
@@ -661,6 +662,7 @@ function toNumberIfNumeric(val: unknown): number | null {
   return null;
 }
 
+/** Compiles a SQL `LIKE` wildcard pattern (`%` and `_`) into an anchored `RegExp`. */
 function sqlLikeToRegex(pattern: string, caseInsensitive: boolean): RegExp {
   let regexStr = "^";
   for (let i = 0; i < pattern.length; i++) {
@@ -677,6 +679,7 @@ function sqlLikeToRegex(pattern: string, caseInsensitive: boolean): RegExp {
   return new RegExp(regexStr, caseInsensitive ? "i" : "");
 }
 
+/** Compares a cell value against a target string numerically when possible, otherwise lexicographically. */
 function compareValues(cell: string | number | boolean, target: string): number {
   const numCell = toNumberIfNumeric(cell);
   const numTarget = toNumberIfNumeric(target);
@@ -687,6 +690,7 @@ function compareValues(cell: string | number | boolean, target: string): number 
   return sCell.localeCompare(target);
 }
 
+/** Checks equality between a cell value and a target literal, handling booleans, numbers, and case-insensitive strings. */
 function valuesEqual(cell: string | number | boolean, target: string): boolean {
   if (typeof cell === "boolean") {
     const t = target.toLowerCase();

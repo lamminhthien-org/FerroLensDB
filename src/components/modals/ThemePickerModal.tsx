@@ -25,6 +25,7 @@ import {
 
 type FilterTab = "all" | "dark" | "light" | "custom" | "online";
 
+/** Modal for browsing, filtering, switching, importing, and deleting application UI themes. */
 export const ThemePickerModal: React.FC = () => {
   const themeId = useAppStore((s) => s.themeId);
   const customThemes = useAppStore((s) => s.customThemes);
@@ -71,6 +72,7 @@ export const ThemePickerModal: React.FC = () => {
     });
   }, [allThemes, activeTab, query]);
 
+  /** Downloads and imports an external theme JSON file from a URL or preset. */
   const handleImportUrl = async (url: string, presetName?: string, presetId?: string) => {
     const trimmed = url.trim();
     if (!trimmed) return;
@@ -89,6 +91,7 @@ export const ThemePickerModal: React.FC = () => {
     }
   };
 
+  /** Reads and imports a local `.json` theme file selected by the user. */
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -108,6 +111,7 @@ export const ThemePickerModal: React.FC = () => {
     }
   };
 
+  /** Renders a miniature color swatch preview for a theme card (split view for system themes). */
   const renderPreview = (t: ThemeDefinition) => {
     if (t.split && t.lightPreview && t.darkPreview) {
       const lp = t.lightPreview;

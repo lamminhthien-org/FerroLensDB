@@ -2,6 +2,7 @@ import { useState } from "react";
 import { X, XCircle, Copy, Check, RefreshCw, Pencil } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 
+/** Displays connection failure details with actions to copy the error, edit the connection, or retry. */
 export function ConnectionErrorModal() {
   const popup = useAppStore((s) => s.connectionErrorPopup);
   const dismiss = useAppStore((s) => s.dismissConnectionErrorPopup);
@@ -22,6 +23,7 @@ export function ConnectionErrorModal() {
     : null;
   const savedConn = connections.find((c) => c.id === baseId);
 
+  /** Copies the connection error message to the system clipboard. */
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(popup.error);
@@ -32,6 +34,7 @@ export function ConnectionErrorModal() {
     }
   };
 
+  /** Dismisses the error modal and retries connecting to the database. */
   const handleRetry = () => {
     dismiss();
     if (dbName) {
@@ -41,6 +44,7 @@ export function ConnectionErrorModal() {
     }
   };
 
+  /** Dismisses the error modal and opens the connection configuration editor. */
   const handleEdit = () => {
     dismiss();
     if (savedConn) {

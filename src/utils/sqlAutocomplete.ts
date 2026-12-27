@@ -215,6 +215,7 @@ export function generateTableAlias(
   return candidate;
 }
 
+/** Trims whitespace and removes surrounding double-quote or backtick identifier quotes. */
 function stripQuotes(ident: string): string {
   const trimmed = ident.trim();
   if (

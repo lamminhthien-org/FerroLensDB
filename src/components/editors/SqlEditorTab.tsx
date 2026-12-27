@@ -66,16 +66,19 @@ interface SqlEditorTabProps {
   tab: EditorTab;
 }
 
+/** Extracts the base connection ID by stripping any `::database` scope suffix. */
 function getBaseConnId(connectionId: string): string {
   const idx = connectionId.indexOf("::");
   return idx === -1 ? connectionId : connectionId.slice(0, idx);
 }
 
+/** Extracts the scoped database name after the `::` delimiter, if present. */
 function getScopedDb(connectionId: string): string | null {
   const idx = connectionId.indexOf("::");
   return idx === -1 ? null : connectionId.slice(idx + 2) || null;
 }
 
+/** Performs lightweight SQL formatting by breaking major clauses onto separate lines. */
 function formatSql(input: string): string {
   if (!input.trim()) return input;
   let formatted = input.replace(/\s+/g, " ").trim();
@@ -106,6 +109,7 @@ function formatSql(input: string): string {
   return formatted.replace(/^\n+/, "").trim() + "\n";
 }
 
+/** Splits a SQL script into individual trimmed non-empty statements separated by semicolons. */
 function splitStatements(sql: string): string[] {
   return sql
     .split(";")
@@ -113,6 +117,7 @@ function splitStatements(sql: string): string[] {
     .filter((s) => s.length > 0);
 }
 
+/** Triggers a browser file download for the given text content and MIME type. */
 function downloadBlob(content: string, filename: string, mimeType: string) {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
@@ -125,6 +130,7 @@ function downloadBlob(content: string, filename: string, mimeType: string) {
   URL.revokeObjectURL(url);
 }
 
+/** Monaco-based SQL editor tab with schema-aware autocomplete, query execution, dockable results, and exports. */
 export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
   const themeId = useAppStore((s) => s.themeId);
   const customThemes = useAppStore((s) => s.customThemes);
@@ -275,6 +281,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     };
   }, [tab.connectionId]);
 
+  /** Switches the active database connection for this SQL tab, connecting first if necessary. */
   const handleSelectConnection = async (targetConnId: string) => {
     setConnMenuOpen(false);
     if (getBaseConnId(tab.connectionId) === targetConnId) return;
@@ -301,6 +308,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     }
   };
 
+  /** Clears cached table metadata and refreshes schema information for autocomplete. */
   const handleRefreshContextMetadata = async () => {
     setIsSwitchingContext(true);
     try {
@@ -332,6 +340,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     };
   }, []);
 
+  /** Returns the currently selected SQL text or the semicolon-delimited statement at the cursor. */
   const getStatementToExecute = useCallback((): string => {
     const editor = editorRef.current;
     if (!editor) return sql.trim();
@@ -357,6 +366,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     return stmt || fullText.trim();
   }, [sql]);
 
+  /** Executes the active SQL statement and updates the results panel and tab state. */
   const executeStatement = useCallback(async () => {
     const statement = getStatementToExecute();
     if (!statement) {
@@ -393,6 +403,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     }
   }, [getStatementToExecute, tab.id, tab.connectionId, tab.activeSchema, updateTab]);
 
+  /** Executes all semicolon-separated SQL statements sequentially and records a summary. */
   const executeScript = useCallback(async () => {
     const fullText = editorRef.current?.getModel()?.getValue() ?? sql;
     const statements = splitStatements(fullText);
@@ -467,6 +478,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     );
   }, [scriptBookmarks, tab.filePath, baseConnId, effectiveDbName]);
 
+  /** Saves the current SQL editor content to the tab's associated file. */
   const handleSave = useCallback(async () => {
     if (!saveSqlTab) return;
     setIsSaving(true);
@@ -478,6 +490,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     }
   }, [saveSqlTab, sql, tab.id]);
 
+  /** Saves the current SQL editor content using a Save As file dialog. */
   const handleSaveAs = useCallback(async () => {
     if (!saveSqlTabAs) return;
     setIsSaving(true);
@@ -489,6 +502,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     }
   }, [saveSqlTabAs, sql, tab.id]);
 
+  /** Adds or removes a bookmark for the current SQL script in the Scripts folder. */
   const handleToggleBookmark = useCallback(async () => {
     if (existingBookmark) {
       await removeScriptBookmark?.(existingBookmark.id);
@@ -526,6 +540,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     handleSaveAsRef.current = handleSaveAs;
   }, [handleSaveAs]);
 
+  /** Initializes the Monaco editor instance with execution/save keybindings and SQL completion provider. */
   const handleEditorMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
@@ -633,6 +648,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
       });
   };
 
+  /** Formats the SQL text in the editor and marks the tab as dirty. */
   const handleFormat = () => {
     const current = editorRef.current?.getModel()?.getValue() ?? sql;
     const formatted = formatSql(current);
@@ -641,6 +657,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     updateTab?.(tab.id, { sqlContent: formatted, dirty: true });
   };
 
+  /** Clears the SQL editor content along with any displayed errors or script summaries. */
   const handleClear = () => {
     setSql("");
     editorRef.current?.setValue("");
@@ -654,6 +671,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     setScriptSummary(null);
   };
 
+  /** Exports the current query result set to a downloadable CSV file. */
   const handleExportCsv = () => {
     if (!result) return;
     const escapeCsv = (val: string | number | boolean | null) => {
@@ -669,6 +687,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     downloadBlob([header, ...lines].join("\n"), `${tab.title || "query"}.csv`, "text/csv;charset=utf-8;");
   };
 
+  /** Exports the current query result set to a downloadable JSON file. */
   const handleExportJson = () => {
     if (!result) return;
     const objects = result.rows.map((row) => {
@@ -685,6 +704,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     );
   };
 
+  /** Exports the current query result set to a downloadable HTML table file. */
   const handleExportHtml = () => {
     if (!result) return;
     const baseTitle = (tab.title || "query").replace(/\.(sql|html|xlsx|csv|json)$/i, "");
@@ -700,6 +720,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
   const resultsFirst = resultDock === "top" || resultDock === "left";
 
   // Split resize handlers (works for both horizontal & vertical docks)
+  /** Begins dragging the split divider to resize the editor and results panes. */
   const handleDividerMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
     isDraggingRef.current = true;
@@ -728,10 +749,12 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     window.addEventListener("mouseup", onMouseUp);
   };
 
+  /** Checks whether a drag event represents dragging the SQL results panel for redocking. */
   const isResultDrag = (e: React.DragEvent) =>
     isDraggingResult ||
     Array.from(e.dataTransfer.types).includes(RESULT_DRAG_MIME);
 
+  /** Updates the drop-zone dock preview based on cursor proximity to container edges. */
   const handleContainerDragOver = (e: React.DragEvent) => {
     if (!isResultDrag(e)) return;
     e.preventDefault();
@@ -754,6 +777,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     }
   };
 
+  /** Clears the results dock preview when the dragged panel leaves the container. */
   const handleContainerDragLeave = (e: React.DragEvent) => {
     if (!isResultDrag(e)) return;
     if (!containerRef.current?.contains(e.relatedTarget as Node)) {
@@ -761,6 +785,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     }
   };
 
+  /** Commits the previewed dock position when the dragged results panel is dropped. */
   const handleContainerDrop = (e: React.DragEvent) => {
     if (!isResultDrag(e)) return;
     e.preventDefault();
@@ -863,6 +888,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     </div>
   );
 
+  /** Updates selected result rows, supporting Shift range and Cmd/Ctrl multi-select. */
   const handleResultRowClick = useCallback(
     (rowIdx: number, e: React.MouseEvent) => {
       const isShift = e.shiftKey;
@@ -931,6 +957,7 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     return map;
   }, [activeWhereConditions]);
 
+  /** Toggles highlighting for a specific parsed WHERE condition ID. */
   const toggleWhereConditionId = useCallback((id: string) => {
     setDisabledWhereIds((prev) => {
       const next = new Set(prev);

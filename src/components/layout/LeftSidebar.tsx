@@ -57,6 +57,7 @@ import type {
   ScriptBookmark,
 } from "../../types";
 
+/** Returns a compact type badge label and color class for a table column. */
 function getColumnBadge(col: ColumnInfo): { label: string; color: string } {
   const dt = col.dataType.toLowerCase();
   if (
@@ -73,6 +74,7 @@ function getColumnBadge(col: ColumnInfo): { label: string; color: string } {
   return { label: "A-Z", color: "text-emerald-400 bg-emerald-500/15" };
 }
 
+/** Returns the Tailwind text color class associated with a database engine. */
 function getEngineColor(engine: string) {
   switch (engine) {
     case "postgres":
@@ -122,6 +124,10 @@ type ContextMenuState =
   | { kind: "scripts"; conn: ConnectionConfig; x: number; y: number }
   | { kind: "scriptBookmark"; bookmark: ScriptBookmark; x: number; y: number };
 
+/**
+ * Renders the left Database Navigator sidebar with folders, connections,
+ * schema object trees, script bookmarks, and context menus.
+ */
 export function LeftSidebar() {
   const {
     connections,
@@ -218,6 +224,7 @@ export function LeftSidebar() {
     }
   }, [renamingFolder]);
 
+  /** Toggles the expanded/collapsed state of a tree node by key. */
   const toggle = (key: string) =>
     setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
 
@@ -250,6 +257,7 @@ export function LeftSidebar() {
     return { folderGroups: groups, rootConnections: root };
   }, [connections, folders, filter]);
 
+  /** Enters inline creation mode for a new connection folder. */
   const startCreateFolder = () => {
     setContextMenu(null);
     setRenamingFolder(null);
@@ -257,6 +265,7 @@ export function LeftSidebar() {
     setIsCreatingFolder(true);
   };
 
+  /** Persists the newly entered folder name and expands it in the tree. */
   const commitCreateFolder = () => {
     const trimmed = newFolderName.trim();
     if (trimmed) {
@@ -270,6 +279,7 @@ export function LeftSidebar() {
     setNewFolderName("");
   };
 
+  /** Enters inline rename mode for the specified connection folder. */
   const startRenameFolder = (folderName: string) => {
     setContextMenu(null);
     setIsCreatingFolder(false);
@@ -277,6 +287,7 @@ export function LeftSidebar() {
     setRenameValue(folderName);
   };
 
+  /** Commits an inline folder rename and updates its expanded state key. */
   const commitRenameFolder = async () => {
     if (!renamingFolder) return;
     const oldName = renamingFolder;
@@ -301,6 +312,7 @@ export function LeftSidebar() {
     }
   };
 
+  /** Toggles a connection node, connecting first if it is currently disconnected. */
   const handleToggleConnection = async (conn: ConnectionConfig) => {
     const key = `conn:${conn.id}`;
     const isExpanded = Boolean(expanded[key]);
@@ -322,6 +334,7 @@ export function LeftSidebar() {
     }
   };
 
+  /** Toggles a table node and lazily loads its metadata when expanded. */
   const handleToggleTable = async (connectionId: string, tableName: string) => {
     const key = `table:${connectionId}:${tableName}`;
     const next = !expanded[key];
@@ -331,6 +344,7 @@ export function LeftSidebar() {
     }
   };
 
+  /** Renders a table row with expandable columns, keys, foreign keys, indexes, references, and triggers. */
   const renderTableItem = (
     conn: ConnectionConfig,
     tbl: string,
@@ -545,6 +559,7 @@ export function LeftSidebar() {
     );
   };
 
+  /** Renders a PostgreSQL/Redshift schema group and its child object branches. */
   const renderSchemaGroup = (
     conn: ConnectionConfig,
     sg: SchemaObjectGroup
@@ -876,6 +891,7 @@ export function LeftSidebar() {
     );
   };
 
+  /** Renders the bookmarked SQL scripts branch for a connection/database. */
   const renderScriptsBranch = (
     conn: ConnectionConfig,
     schema: SchemaMetadata
@@ -995,6 +1011,7 @@ export function LeftSidebar() {
     );
   };
 
+  /** Renders the hierarchical object tree for PostgreSQL and Redshift connections. */
   const renderPostgresTree = (conn: ConnectionConfig, schema: SchemaMetadata) => {
     const installedExtensions = schema.extensions.filter((e) => e.installed);
     const eventTriggers = schema.eventTriggers ?? [];
@@ -1375,6 +1392,7 @@ export function LeftSidebar() {
     );
   };
 
+  /** Renders the flat object tree (tables, views, extensions) for non-Postgres engines. */
   const renderFlatTree = (conn: ConnectionConfig, schema: SchemaMetadata) => {
     const supportsExtensions =
       conn.engine === "postgres" || conn.engine === "mysql";
@@ -1563,6 +1581,7 @@ export function LeftSidebar() {
     );
   };
 
+  /** Renders a single connection node with status indicator, actions, and schema tree. */
   const renderConnectionNode = (conn: ConnectionConfig, isRoot: boolean) => {
     const connKey = `conn:${conn.id}`;
     const isOpen = Boolean(expanded[connKey]);
@@ -3378,6 +3397,7 @@ export function LeftSidebar() {
   );
 }
 
+/** Renders a collapsible tree branch header with an icon, label, and item count. */
 function TreeBranch({
   label,
   count,

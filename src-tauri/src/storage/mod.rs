@@ -14,24 +14,30 @@ use crate::models::{ConnectionConfig, QueryHistoryEntry, ScriptBookmark};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Restricts directory permissions to owner-only (`0o700`) on Unix platforms.
 #[cfg(unix)]
 fn set_restrictive_dir_permissions(path: &Path) {
     use std::os::unix::fs::PermissionsExt;
     let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o700));
 }
 
+/// No-op placeholder for directory permission hardening on non-Unix platforms.
 #[cfg(not(unix))]
 fn set_restrictive_dir_permissions(_path: &Path) {}
 
+/// Restricts file permissions to owner-only (`0o600`) on Unix platforms.
 #[cfg(unix)]
 pub(crate) fn set_restrictive_file_permissions(path: &Path) {
     use std::os::unix::fs::PermissionsExt;
     let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
 }
 
+/// No-op placeholder for file permission hardening on non-Unix platforms.
 #[cfg(not(unix))]
 pub(crate) fn set_restrictive_file_permissions(_path: &Path) {}
 
+/// Finds or creates `~/.db-client` (home of connections, history, scripts, and
+/// bookmarks) with restrictive Unix permissions (0o700 directory, 0o600 files).
 pub fn app_data_dir() -> Result<PathBuf, String> {
     let home = dirs::home_dir().ok_or_else(|| "Could not determine home directory".to_string())?;
     let dir = home.join(".db-client");
@@ -42,14 +48,19 @@ pub fn app_data_dir() -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// Returns the path to `~/.db-client/connections.json`.
 fn connections_file() -> Result<PathBuf, String> {
     Ok(app_data_dir()?.join("connections.json"))
 }
 
+/// Returns the path to `~/.db-client/history.json`.
 fn history_file() -> Result<PathBuf, String> {
     Ok(app_data_dir()?.join("history.json"))
 }
 
+/// Loads every saved connection from `~/.db-client/connections.json`, migrating
+/// any legacy plaintext passwords into the OS keychain and scrubbing them from
+/// disk. Plaintext passwords are never persisted to disk.
 pub fn load_connections() -> Result<Vec<ConnectionConfig>, String> {
     let path = connections_file()?;
     if !path.exists() {
@@ -82,6 +93,8 @@ pub fn load_connections() -> Result<Vec<ConnectionConfig>, String> {
     Ok(connections)
 }
 
+/// Persists connections to `~/.db-client/connections.json` with plaintext
+/// passwords removed from each entry before serialization.
 pub fn save_connections(connections: &[ConnectionConfig]) -> Result<(), String> {
     let path = connections_file()?;
     // Never persist plaintext passwords to disk.
@@ -100,6 +113,7 @@ pub fn save_connections(connections: &[ConnectionConfig]) -> Result<(), String> 
     Ok(())
 }
 
+/// Loads the query history (`~/.db-client/history.json`, capped at 500 entries).
 pub fn load_history() -> Result<Vec<QueryHistoryEntry>, String> {
     let path = history_file()?;
     if !path.exists() {
@@ -113,6 +127,7 @@ pub fn load_history() -> Result<Vec<QueryHistoryEntry>, String> {
     serde_json::from_str(&content).map_err(|e| format!("Failed to parse history.json: {}", e))
 }
 
+/// Persists query history to `~/.db-client/history.json`, capped at 500 entries.
 pub fn save_history(history: &[QueryHistoryEntry]) -> Result<(), String> {
     let path = history_file()?;
     // Cap history at 500 entries
@@ -126,6 +141,7 @@ pub fn save_history(history: &[QueryHistoryEntry]) -> Result<(), String> {
     fs::write(&path, content).map_err(|e| format!("Failed to write history.json: {}", e))
 }
 
+/// Ensures `~/.db-client/tmp-scripts` exists and returns its path.
 pub fn tmp_scripts_dir() -> Result<PathBuf, String> {
     let dir = app_data_dir()?.join("tmp-scripts");
     if !dir.exists() {
@@ -135,10 +151,14 @@ pub fn tmp_scripts_dir() -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// Returns the path to `~/.db-client/script_bookmarks.json`.
 fn script_bookmarks_file() -> Result<PathBuf, String> {
     Ok(app_data_dir()?.join("script_bookmarks.json"))
 }
 
+/// Cleans a user-provided script name into a safe `.sql` filename:
+/// strips path components, replaces unsafe characters with `_`, and appends
+/// `.sql` if missing.
 fn sanitize_script_filename(file_name: &str) -> String {
     let base = Path::new(file_name)
         .file_name()
@@ -164,6 +184,8 @@ fn sanitize_script_filename(file_name: &str) -> String {
     }
 }
 
+/// Writes a temporary SQL script to `~/.db-client/tmp-scripts/<safe-name>`
+/// and returns its resolved path.
 pub fn save_tmp_script_file(file_name: &str, content: &str) -> Result<String, String> {
     let dir = tmp_scripts_dir()?;
     let safe_name = sanitize_script_filename(file_name);
@@ -172,6 +194,8 @@ pub fn save_tmp_script_file(file_name: &str, content: &str) -> Result<String, St
     Ok(path.to_string_lossy().to_string())
 }
 
+/// Writes content to an arbitrary script path, creating parent directories if
+/// missing. Returns the target path.
 pub fn write_script_file(path: &str, content: &str) -> Result<String, String> {
     let target = PathBuf::from(path);
     if let Some(parent) = target.parent() {
@@ -185,10 +209,12 @@ pub fn write_script_file(path: &str, content: &str) -> Result<String, String> {
     Ok(target.to_string_lossy().to_string())
 }
 
+/// Reads and returns the contents of a script file.
 pub fn read_script_file(path: &str) -> Result<String, String> {
     fs::read_to_string(path).map_err(|e| format!("Failed to read script file '{}': {}", path, e))
 }
 
+/// Loads all saved script bookmarks from `~/.db-client/script_bookmarks.json`.
 pub fn load_script_bookmarks() -> Result<Vec<ScriptBookmark>, String> {
     let path = script_bookmarks_file()?;
     if !path.exists() {
@@ -203,6 +229,7 @@ pub fn load_script_bookmarks() -> Result<Vec<ScriptBookmark>, String> {
         .map_err(|e| format!("Failed to parse script_bookmarks.json: {}", e))
 }
 
+/// Persists script bookmarks to `~/.db-client/script_bookmarks.json`.
 pub fn save_script_bookmarks(bookmarks: &[ScriptBookmark]) -> Result<(), String> {
     let path = script_bookmarks_file()?;
     let content = serde_json::to_string_pretty(bookmarks)
@@ -214,6 +241,7 @@ pub fn save_script_bookmarks(bookmarks: &[ScriptBookmark]) -> Result<(), String>
 mod tests {
     use super::*;
 
+    /// Verifies `sanitize_script_filename` strips path traversal and enforces `.sql` extensions.
     #[test]
     fn sanitizes_script_filenames_safely() {
         assert_eq!(sanitize_script_filename("report.sql"), "report.sql");
@@ -223,6 +251,7 @@ mod tests {
         assert_eq!(sanitize_script_filename("REPORT.SQL"), "REPORT.SQL");
     }
 
+    /// Verifies `write_script_file` creates missing parent directories and round-trips content via `read_script_file`.
     #[test]
     fn writes_and_reads_script_files_in_nested_temp_dir() {
         let dir = std::env::temp_dir().join(format!(

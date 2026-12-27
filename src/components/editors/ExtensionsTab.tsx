@@ -25,6 +25,7 @@ interface FeedbackState {
   message: string;
 }
 
+/** Renders the Extensions tab for browsing, filtering, installing, updating, and dropping PostgreSQL extensions or MySQL plugins. */
 export const ExtensionsTab: React.FC<ExtensionsTabProps> = ({ tab }) => {
   const [extensions, setExtensions] = useState<ExtensionInfo[]>([]);
   const [engine, setEngine] = useState<DbEngine>("postgres");
@@ -34,6 +35,7 @@ export const ExtensionsTab: React.FC<ExtensionsTabProps> = ({ tab }) => {
   const [busyName, setBusyName] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
 
+  /** Fetches the extension list and detects the database engine type for the active connection. */
   const loadExtensions = useCallback(async () => {
     setLoading(true);
     try {
@@ -94,6 +96,7 @@ export const ExtensionsTab: React.FC<ExtensionsTabProps> = ({ tab }) => {
     });
   }, [extensions, filter, search]);
 
+  /** Installs the given extension and refreshes the list with status feedback. */
   const handleInstall = async (ext: ExtensionInfo) => {
     setBusyName(ext.name);
     setFeedback(null);
@@ -114,6 +117,7 @@ export const ExtensionsTab: React.FC<ExtensionsTabProps> = ({ tab }) => {
     }
   };
 
+  /** Updates an installed extension to its latest version and refreshes the list. */
   const handleUpdate = async (ext: ExtensionInfo) => {
     setBusyName(ext.name);
     setFeedback(null);
@@ -134,6 +138,7 @@ export const ExtensionsTab: React.FC<ExtensionsTabProps> = ({ tab }) => {
     }
   };
 
+  /** Drops or uninstalls an extension and refreshes the list. */
   const handleDrop = async (ext: ExtensionInfo) => {
     setBusyName(ext.name);
     setFeedback(null);
@@ -156,6 +161,7 @@ export const ExtensionsTab: React.FC<ExtensionsTabProps> = ({ tab }) => {
     }
   };
 
+  /** Renders a styled status badge for an extension based on its status or installation state. */
   const renderStatusBadge = (ext: ExtensionInfo) => {
     if (ext.status) {
       const upper = ext.status.toUpperCase();

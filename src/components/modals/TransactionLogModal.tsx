@@ -4,6 +4,7 @@ import { api } from "../../api/tauri";
 import { useAppStore } from "../../store/useAppStore";
 import type { QueryHistoryEntry } from "../../types";
 
+/** Displays a searchable history of executed SQL queries and their execution status/duration. */
 export function TransactionLogModal() {
   const { activeConnectionId, setModal } = useAppStore();
   const [entries, setEntries] = useState<QueryHistoryEntry[]>([]);

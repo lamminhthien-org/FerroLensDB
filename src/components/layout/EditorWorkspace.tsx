@@ -43,6 +43,7 @@ type DropTarget =
   | { kind: "pane"; paneId: string; position: DropPosition }
   | null;
 
+/** Renders an icon corresponding to the given editor tab type. */
 function TabIcon({ type }: { type: EditorTab["type"] }) {
   if (type === "table")
     return <Table2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />;
@@ -55,6 +56,10 @@ function TabIcon({ type }: { type: EditorTab["type"] }) {
   return <Puzzle className="w-3.5 h-3.5 text-purple-400 shrink-0" />;
 }
 
+/**
+ * Determines which drop zone (edge split or center) a pointer coordinate
+ * falls into relative to a pane's bounding rectangle.
+ */
 function computeDropPosition(
   clientX: number,
   clientY: number,
@@ -77,6 +82,10 @@ function computeDropPosition(
   return "bottom";
 }
 
+/**
+ * Hit-tests the element under the pointer to resolve whether a dragged tab
+ * would drop onto a tab bar (reorder) or a pane body (split/move).
+ */
 function hitTestDropTarget(clientX: number, clientY: number): DropTarget {
   const el = document.elementFromPoint(clientX, clientY);
   if (!el) return null;
@@ -114,6 +123,7 @@ function hitTestDropTarget(clientX: number, clientY: number): DropTarget {
   return null;
 }
 
+/** Renders the translucent visual indicator for the active pane drop zone. */
 function DropOverlay({ position }: { position: DropPosition }) {
   const styleMap: Record<DropPosition, string> = {
     left: "left-0 top-0 bottom-0 w-1/2",
@@ -144,6 +154,10 @@ function DropOverlay({ position }: { position: DropPosition }) {
   );
 }
 
+/**
+ * Renders a single leaf editor pane with its tab bar, quick split buttons,
+ * drop zone overlay, and active editor content (or empty state).
+ */
 function LeafPane({
   node,
   tabMap,
@@ -363,6 +377,10 @@ function LeafPane({
   );
 }
 
+/**
+ * Renders a resizable split layout node containing two child layout nodes
+ * separated by a draggable divider.
+ */
 function SplitContainer({
   node,
   tabMap,
@@ -382,6 +400,7 @@ function SplitContainer({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const isHorizontal = node.direction === "horizontal";
 
+  /** Starts a drag interaction on the split divider to resize both panes. */
   const handleDividerMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
     document.body.style.cursor = isHorizontal ? "col-resize" : "row-resize";
@@ -450,6 +469,7 @@ function SplitContainer({
   );
 }
 
+/** Recursively renders a layout tree node as either a leaf pane or split container. */
 function LayoutRenderer({
   node,
   tabMap,
@@ -489,6 +509,10 @@ function LayoutRenderer({
   );
 }
 
+/**
+ * Renders the main editor workspace managing the split-pane layout tree
+ * and pointer-based tab drag-and-drop interactions.
+ */
 export function EditorWorkspace() {
   const { tabs, layout, activePaneId, dropTabOnPane } = useAppStore();
   const [dragState, setDragState] = useState<DragState | null>(null);

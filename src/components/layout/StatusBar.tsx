@@ -1,6 +1,10 @@
 import { Database, Folder, Globe, Clock, ZoomIn, ZoomOut } from "lucide-react";
 import { useAppStore, getBaseConnectionId } from "../../store/useAppStore";
 
+/**
+ * Renders the bottom status bar displaying the active connection state,
+ * status messages, zoom controls, timezone, and locale.
+ */
 export function StatusBar() {
   const {
     connections,

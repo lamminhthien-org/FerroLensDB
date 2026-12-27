@@ -56,6 +56,7 @@ const CONTEXT_MENU_FALLBACK_WIDTH = 208;
 const CONTEXT_MENU_FALLBACK_HEIGHT = 240;
 const CONTEXT_SUBMENU_MAX_WIDTH = 192;
 
+/** Calculates a viewport-clamped floating menu position relative to an anchor rectangle. */
 function computeFloatingMenuPosition(
   anchor: { x: number; y: number; anchorRight?: number; anchorTop?: number },
   menuWidth: number,
@@ -93,6 +94,7 @@ interface EditableCellInputProps {
   onCancel: () => void;
 }
 
+/** Inline text input used for editing a single cell value in place inside the data grid. */
 const EditableCellInput: React.FC<EditableCellInputProps> = ({
   initialValue,
   onCommit,
@@ -144,6 +146,7 @@ interface DataGridTabProps {
   metadata: TableMetadata | null;
 }
 
+/** Maps a SQL column data type string to a compact type badge label and color class. */
 function getTypeBadge(dataType: string): { label: string; color: string } {
   const dt = dataType.toUpperCase();
   if (
@@ -163,6 +166,7 @@ function getTypeBadge(dataType: string): { label: string; color: string } {
   return { label: "A-Z", color: "text-emerald-400" };
 }
 
+/** Formats a cell value as a properly escaped SQL literal string. */
 function sqlLiteral(val: CellVal): string {
   if (val === null || val === undefined) return "NULL";
   if (typeof val === "number") return String(val);
@@ -170,11 +174,13 @@ function sqlLiteral(val: CellVal): string {
   return `'${String(val).replace(/'/g, "''")}'`;
 }
 
+/** Formats a cell value for display, rendering null/undefined as `[NULL]`. */
 function formatCellDisplay(val: CellVal): string {
   if (val === null || val === undefined) return "[NULL]";
   return String(val);
 }
 
+/** Formats a cell value as a truncated preview string for quick-filter menu labels. */
 function formatFilterPreview(val: CellVal): string {
   if (val === null || val === undefined) return "NULL";
   const s = String(val);
@@ -182,6 +188,7 @@ function formatFilterPreview(val: CellVal): string {
   return typeof val === "number" || typeof val === "boolean" ? truncated : `'${truncated}'`;
 }
 
+/** Triggers a browser file download for the given text content and MIME type. */
 function downloadFile(filename: string, content: string, mime: string) {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -192,6 +199,7 @@ function downloadFile(filename: string, content: string, mime: string) {
   URL.revokeObjectURL(url);
 }
 
+/** Serializes table columns and rows into CSV, JSON, SQL, Markdown, HTML, XML, or TSV text. */
 function formatRowsAs(
   format: "csv" | "json" | "sql" | "markdown" | "html" | "xml" | "txt",
   tableName: string,
@@ -276,6 +284,7 @@ const PREVIEW_SQL_KEYWORDS = new Set([
   "FALSE",
 ]);
 
+/** Tokenizes a preview SQL statement into syntax-highlighted React nodes. */
 function highlightPreviewSql(sql: string): React.ReactNode[] {
   const tokens: React.ReactNode[] = [];
   const regex =
@@ -321,6 +330,7 @@ function highlightPreviewSql(sql: string): React.ReactNode[] {
   return tokens;
 }
 
+/** Interactive table data viewer and editor supporting filtering, sorting, pagination, inline edits, and exports. */
 export const DataGridTab: React.FC<DataGridTabProps> = ({
   connectionId,
   tableName,
@@ -419,6 +429,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
   const loadedCountRef = useRef(0);
   const hasMoreRef = useRef(false);
 
+  /** Fetches the initial page of table rows using the active filter, sort, and batch size settings. */
   const fetchData = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -451,6 +462,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
     }
   }, [connectionId, tableName, appliedWhere, sortCol, sortDir, pageSize]);
 
+  /** Loads and appends the next page of table rows when more records are available. */
   const loadMore = useCallback(async () => {
     if (loading || loadingMoreRef.current || !hasMoreRef.current) return;
     loadingMoreRef.current = true;
@@ -487,6 +499,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
     }
   }, [connectionId, tableName, appliedWhere, sortCol, sortDir, pageSize, loading]);
 
+  /** Triggers incremental loading when the grid container is scrolled near the bottom. */
   const handleScroll = useCallback(
     (e: React.UIEvent<HTMLDivElement>) => {
       const el = e.currentTarget;
@@ -627,6 +640,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
   const baseRows = result?.rows ?? [];
   const totalDisplayedRows = baseRows.length + insertedRows.length;
 
+  /** Returns the current display value for a cell, accounting for pending edits and inserted rows. */
   const getCellValue = useCallback(
     (rowIndex: number, colIndex: number): CellVal => {
       const colName = columns[colIndex]?.name;
@@ -648,6 +662,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
     deletedRowIndices.size > 0;
 
   // Build row primary key map for a base row
+  /** Builds a primary key column-to-value map identifying an existing base row. */
   const getRowPk = useCallback(
     (rowIndex: number): Record<string, CellVal> => {
       const pk: Record<string, CellVal> = {};
@@ -704,6 +719,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
     return stmts;
   }, [editedCells, insertedRows, deletedRowIndices, getRowPk, tableName, useFullyQualifiedNames, metadata?.schema]);
 
+  /** Persists all pending cell edits, inserted rows, and deleted rows to the database. */
   const handleSaveChanges = async () => {
     if (!hasPendingChanges) return;
     setSaving(true);
@@ -737,6 +753,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
     }
   };
 
+  /** Discards all pending edits, row insertions, and row deletions. */
   const handleCancelChanges = () => {
     setEditedCells({});
     setInsertedRows([]);
@@ -744,6 +761,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
     setEditingCell(null);
   };
 
+  /** Commits an inline cell edit draft into pending inserted rows or edited cells state. */
   const commitEdit = useCallback(
     (rowIndex: number, colIndex: number, draftValue: string) => {
       const col = columns[colIndex];
@@ -775,10 +793,12 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
     [columns, baseRows]
   );
 
+  /** Enters inline edit mode for the specified cell coordinates. */
   const startEditing = useCallback((rowIndex: number, colIndex: number) => {
     setEditingCell({ rowIndex, colIndex });
   }, []);
 
+  /** Updates cell and row selection state, supporting Shift range and Cmd/Ctrl multi-select. */
   const handleRowSelect = useCallback(
     (
       rowIndex: number,
@@ -831,6 +851,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
     [selectedRows, totalDisplayedRows]
   );
 
+  /** Appends a new blank row to pending insertions and selects it. */
   const handleAddRow = () => {
     const blank: Record<string, CellVal> = {};
     columns.forEach((c) => {
@@ -843,6 +864,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
     setSelectionAnchorRow(newRowIndex);
   };
 
+  /** Duplicates the specified rows into pending insertions with their current cell values. */
   const handleDuplicateRows = (rowIndicesToDup: number[]) => {
     if (rowIndicesToDup.length === 0) return;
     const dups = rowIndicesToDup.map((rowIndex) => {
@@ -855,6 +877,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
     setInsertedRows((prev) => [...prev, ...dups]);
   };
 
+  /** Removes inserted rows or toggles deletion markers for existing base rows. */
   const handleDeleteRows = (rowIndicesToDel: number[]) => {
     if (rowIndicesToDel.length === 0) return;
     const insertedToRemove = new Set<number>();
@@ -881,6 +904,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
     }
   };
 
+  /** Copies the cell value from the row immediately above or below into the target cell. */
   const handleCopyFromAdjacentRow = (rowIndex: number, colIndex: number, delta: -1 | 1) => {
     const sourceRow = rowIndex + delta;
     if (sourceRow < 0 || sourceRow >= totalDisplayedRows) return;
@@ -899,6 +923,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
   };
 
   // Filter by value modal
+  /** Opens the distinct-value filter modal for a column and loads its distinct values from the backend. */
   const openFilterModal = async (colName: string) => {
     setFilterModalCol(colName);
     setDistinctSearch("");
@@ -915,6 +940,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
     }
   };
 
+  /** Applies the selected distinct values from the filter modal as a WHERE expression. */
   const applyDistinctFilter = () => {
     if (!filterModalCol || selectedDistinct.size === 0) {
       setFilterModalCol(null);
@@ -936,6 +962,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
     setFilterModalCol(null);
   };
 
+  /** Builds and applies a single-column quick filter expression using the given operator and value. */
   const applyQuickFilter = (
     colName: string,
     op: "=" | "<>" | ">" | "<" | "LIKE",
@@ -953,6 +980,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
     setAppliedWhere(expr);
   };
 
+  /** Reads text from the clipboard if needed and applies it as a quick filter on the column. */
   const applyClipboardFilter = async (
     colName: string,
     op: "=" | "<>" | ">" | "<" | "LIKE"
@@ -971,6 +999,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
     applyQuickFilter(colName, op, val);
   };
 
+  /** Toggles ascending/descending sort direction for the clicked column header. */
   const handleSortClick = (colName: string) => {
     if (sortCol === colName) {
       setSortDir((d) => (d === "ASC" ? "DESC" : "ASC"));

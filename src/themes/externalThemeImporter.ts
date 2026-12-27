@@ -70,6 +70,7 @@ export const ONLINE_THEME_PRESETS: OnlineThemePreset[] = [
   },
 ];
 
+/** Strips single-line/block comments and trailing commas from JSONC text before parsing. */
 function stripJsonCommentsAndTrailingCommas(raw: string): string {
   // Remove /* ... */ and // ... comments outside strings
   let out = "";
@@ -110,6 +111,7 @@ function stripJsonCommentsAndTrailingCommas(raw: string): string {
   return out.replace(/,\s*([}\]])/g, "$1");
 }
 
+/** Returns true if the given hex color has a perceived luminance indicating a light background. */
 function isLightHex(hex: string): boolean {
   const clean = hex.replace("#", "").trim();
   if (clean.length < 6) return false;
@@ -121,6 +123,7 @@ function isLightHex(hex: string): boolean {
   return luminance > 0.55;
 }
 
+/** Returns the first valid hex color found among the candidate keys, or the fallback color. */
 function pickColor(
   colors: Record<string, string>,
   keys: string[],
@@ -135,6 +138,7 @@ function pickColor(
   return fallback;
 }
 
+/** Parses a native FerroLensDB theme JSON or VS Code color theme JSON/JSONC string into a `ThemeDefinition`. */
 export function parseExternalThemeJson(
   rawText: string,
   fallbackName = "Imported Theme",
@@ -345,6 +349,7 @@ export function parseExternalThemeJson(
   };
 }
 
+/** Fetches a remote theme JSON file from a URL and parses it into a `ThemeDefinition`. */
 export async function fetchExternalThemeFromUrl(
   url: string,
   fallbackName?: string

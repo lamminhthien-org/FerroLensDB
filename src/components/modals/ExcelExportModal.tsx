@@ -64,6 +64,7 @@ const OPERATORS: Array<{ value: ConditionOperator; label: string }> = [
   { value: "ends_with", label: "ends with" },
 ];
 
+/** Inline color, bold, italic, and preset picker row for configuring a highlight style. */
 function StylePickerRow({
   style,
   onChange,
@@ -149,6 +150,7 @@ function StylePickerRow({
   );
 }
 
+/** Modal for configuring and exporting query results to styled Excel (.xlsx) or HTML with highlight rules. */
 export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
   isOpen,
   onClose,
@@ -232,6 +234,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
 
   if (!isOpen) return null;
 
+  /** Appends a new condition-based highlight rule block. */
   const addConditionBlock = () => {
     const preset = COLOR_PRESETS[blocks.length % COLOR_PRESETS.length];
     const next: ConditionBlock = {
@@ -247,6 +250,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
     setBlocks((prev) => [...prev, next]);
   };
 
+  /** Appends a new NULL/NOT NULL check highlight rule block. */
   const addNullCheckBlock = () => {
     const preset = COLOR_PRESETS[(blocks.length + 1) % COLOR_PRESETS.length];
     const next: NullCheckBlock = {
@@ -261,6 +265,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
     setBlocks((prev) => [...prev, next]);
   };
 
+  /** Appends a new enum/constant value-to-color mapping rule block. */
   const addEnumMapBlock = () => {
     const next: EnumMapBlock = {
       id: createBlockId(),
@@ -282,14 +287,17 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
     setBlocks((prev) => [...prev, next]);
   };
 
+  /** Updates a single highlight rule block by ID. */
   const updateBlock = (id: string, updater: (b: HighlightBlock) => HighlightBlock) => {
     setBlocks((prev) => prev.map((b) => (b.id === id ? updater(b) : b)));
   };
 
+  /** Removes a highlight rule block by ID. */
   const removeBlock = (id: string) => {
     setBlocks((prev) => prev.filter((b) => b.id !== id));
   };
 
+  /** Duplicates a highlight rule block directly below the original. */
   const duplicateBlock = (id: string) => {
     setBlocks((prev) => {
       const idx = prev.findIndex((b) => b.id === id);
@@ -313,6 +321,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
     });
   };
 
+  /** Moves a highlight rule block up (-1) or down (+1) in evaluation order. */
   const moveBlock = (id: string, delta: -1 | 1) => {
     setBlocks((prev) => {
       const idx = prev.findIndex((b) => b.id === id);
@@ -324,6 +333,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
     });
   };
 
+  /** Scans distinct non-empty values in a column (up to 25) and assigns preset colors. */
   const detectEnumValues = (blockId: string, colName: string) => {
     const colIdx = columns.findIndex((c) => c.name === colName);
     if (colIdx === -1) return;
@@ -382,12 +392,14 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
     );
   };
 
+  /** Toggles the raw JSON editor populated with the current highlight block configuration. */
   const openJsonConfig = () => {
     setJsonDraft(JSON.stringify(blocks, null, 2));
     setJsonError(null);
     setShowJsonEditor((v) => !v);
   };
 
+  /** Parses and applies the JSON highlight block configuration draft. */
   const applyJsonConfig = () => {
     try {
       const normalized = parseHighlightBlocksJson(jsonDraft, firstCol);
@@ -399,6 +411,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
     }
   };
 
+  /** Returns a new customHeaders map with the rename applied (or cleared if blank/unchanged). */
   const applyHeaderEdit = (
     prev: Record<number, string>,
     colIdx: number,
@@ -416,6 +429,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
     return next;
   };
 
+  /** Enters inline header rename mode for the given column index. */
   const startEditingHeader = (colIdx: number) => {
     const col = columns[colIdx];
     if (!col) return;
@@ -424,22 +438,26 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
     setEditingValue(resolveColumnHeader(col, colIdx, customHeaders));
   };
 
+  /** Commits an inline column header rename and exits edit mode. */
   const commitEditingHeader = (colIdx: number, rawVal: string) => {
     setCustomHeaders((prev) => applyHeaderEdit(prev, colIdx, rawVal));
     setEditingColIdx(null);
   };
 
+  /** Cancels inline column header editing without saving. */
   const cancelEditingHeader = () => {
     skipBlurCommitRef.current = true;
     setEditingColIdx(null);
   };
 
+  /** Clears all custom column header renames and exits edit mode. */
   const resetAllCustomHeaders = () => {
     skipBlurCommitRef.current = true;
     setCustomHeaders({});
     setEditingColIdx(null);
   };
 
+  /** Returns the effective custom column headers including any in-progress inline edit. */
   const getEffectiveColumnHeaders = (): Record<number, string> | undefined => {
     const effective =
       editingColIdx !== null
@@ -448,6 +466,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
     return Object.keys(effective).length > 0 ? effective : undefined;
   };
 
+  /** Exports the data and highlight rules to an Excel (.xlsx) workbook and closes the modal. */
   const handleExportExcel = async () => {
     setExportError(null);
     setExporting(true);
@@ -475,6 +494,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
     }
   };
 
+  /** Exports the data and highlight rules to a standalone styled HTML file. */
   const handleExportHtml = () => {
     setExportError(null);
     try {

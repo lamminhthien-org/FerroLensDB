@@ -4,6 +4,7 @@ import { api } from "../../api/tauri";
 import { useAppStore } from "../../store/useAppStore";
 import type { SearchHit } from "../../types";
 
+/** Modal for searching database metadata, full-text table data, and workspace files across connections. */
 export function GlobalSearchModal() {
   const { connections, connectedIds, openTableTab, setModal } = useAppStore();
   const [tab, setTab] = useState<"metadata" | "fulltext" | "files">("metadata");
@@ -20,12 +21,14 @@ export function GlobalSearchModal() {
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [error, setError] = useState<string | null>(null);
 
+  /** Toggles whether a connection ID is included in the search scope. */
   const toggleConn = (id: string) => {
     setSelectedConnIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
   };
 
+  /** Executes the search query against the selected connections for the active tab. */
   const handleSearch = async () => {
     if (!query.trim()) return;
     if (tab === "files") {
@@ -50,6 +53,7 @@ export function GlobalSearchModal() {
     }
   };
 
+  /** Opens the matched table or object in a new tab and closes the search modal. */
   const handleOpenHit = (hit: SearchHit) => {
     const targetTable = hit.tableName || hit.objectName;
     if (targetTable) {

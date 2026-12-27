@@ -25,6 +25,9 @@ pub struct SqliteAdapter {
 }
 
 impl SqliteAdapter {
+    /// Opens a SQLite database (file path or `:memory:`) via `rusqlite`, running
+    /// on Tokio's blocking thread pool, enabling `PRAGMA foreign_keys = ON`,
+    /// WAL journaling, and `synchronous = NORMAL`.
     pub async fn connect(config: &ConnectionConfig) -> Result<Self, String> {
         let db_path = config.database.clone();
         let path_clone = db_path.clone();
@@ -50,6 +53,8 @@ impl SqliteAdapter {
         })
     }
 
+    /// Returns a short name for display: `:memory:` for in-memory databases or
+    /// the file's basename for file-backed databases.
     fn db_display_name(&self) -> String {
         if self.db_path == ":memory:" {
             ":memory:".to_string()
@@ -62,6 +67,8 @@ impl SqliteAdapter {
     }
 }
 
+/// Converts a `rusqlite::types::ValueRef` to a JSON value (null / integer /
+/// real / text / blob-as-hex).
 fn value_ref_to_json(val: ValueRef<'_>) -> serde_json::Value {
     match val {
         ValueRef::Null => serde_json::Value::Null,
@@ -80,6 +87,8 @@ fn value_ref_to_json(val: ValueRef<'_>) -> serde_json::Value {
     }
 }
 
+/// Returns the list of common SQLite data types exposed to the frontend
+/// (for schema creation UIs).
 fn sqlite_data_types() -> Vec<DataTypeInfo> {
     vec![
         DataTypeInfo { name: "INTEGER".into(), category: "number".into() },
@@ -95,6 +104,9 @@ fn sqlite_data_types() -> Vec<DataTypeInfo> {
     ]
 }
 
+/// Inspects a single SQLite table's schema: columns, foreign keys (via
+/// `PRAGMA foreign_key_list`), indexes, incoming references, triggers, and DDL,
+/// returning full `TableMetadata`.
 fn introspect_table(conn: &Connection, table_name: &str) -> Result<TableMetadata, String> {
     let q_table = quote_ident(table_name, '"');
 
@@ -326,6 +338,8 @@ fn introspect_table(conn: &Connection, table_name: &str) -> Result<TableMetadata
     })
 }
 
+/// Returns the list of `IndexInfo` for a SQLite table (via `PRAGMA index_list`
+/// and `PRAGMA index_info`).
 fn get_table_indexes(conn: &Connection, table_name: &str) -> Vec<IndexInfo> {
     let q_table = quote_ident(table_name, '"');
     let mut indexes = Vec::new();
@@ -360,6 +374,8 @@ fn get_table_indexes(conn: &Connection, table_name: &str) -> Vec<IndexInfo> {
     indexes
 }
 
+/// Returns the primary key set, foreign key set, and column→type map for a
+/// SQLite table (via `PRAGMA table_info` and `PRAGMA foreign_key_list`).
 fn get_table_columns_and_pk(
     conn: &Connection,
     table_name: &str,
@@ -404,10 +420,13 @@ fn get_table_columns_and_pk(
 
 #[async_trait]
 impl DatabaseAdapter for SqliteAdapter {
+    /// Returns `DbEngine::Sqlite`.
     fn engine(&self) -> DbEngine {
         DbEngine::Sqlite
     }
 
+    /// Lists all tables, views, triggers, indexes, and sequences by scanning
+    /// `sqlite_master` (plus `sqlite_sequence`), running on the blocking pool.
     async fn get_schema_metadata(&self, connection_id: &str) -> Result<SchemaMetadata, String> {
         let conn = self.conn.clone();
         let conn_id = connection_id.to_string();
@@ -502,6 +521,8 @@ impl DatabaseAdapter for SqliteAdapter {
         .map_err(|e| format!("Task join error: {}", e))?
     }
 
+    /// Returns full metadata for one table via `introspect_table`, running on
+    /// the blocking thread pool.
     async fn get_table_metadata(&self, table_name: &str) -> Result<TableMetadata, String> {
         let conn = self.conn.clone();
         let tbl = table_name.to_string();
@@ -513,6 +534,9 @@ impl DatabaseAdapter for SqliteAdapter {
         .map_err(|e| format!("Task join error: {}", e))?
     }
 
+    /// Fetches one page of rows with a paginated `SELECT *` (fetching
+    /// limit+1 rows to detect `has_more`), attaching PK/FK flags to columns
+    /// and the total row count when reading the first page.
     async fn query_table_data(
         &self,
         table_name: &str,
@@ -615,6 +639,8 @@ impl DatabaseAdapter for SqliteAdapter {
         .map_err(|e| format!("Task join error: {}", e))?
     }
 
+    /// Returns the top 200 distinct values of a column with their counts
+    /// (via GROUP BY / ORDER BY count DESC).
     async fn get_distinct_values(
         &self,
         table_name: &str,
@@ -646,6 +672,9 @@ impl DatabaseAdapter for SqliteAdapter {
         .map_err(|e| format!("Task join error: {}", e))?
     }
 
+    /// Executes arbitrary SQL: statements that produce columns return rows
+    /// (capped at MAX_SQL_ROWS with `has_more`); others return the affected
+    /// row count.
     async fn execute_sql(&self, sql: &str) -> Result<QueryResult, String> {
         let conn = self.conn.clone();
         let sql_owned = sql.trim().to_string();
@@ -721,6 +750,8 @@ impl DatabaseAdapter for SqliteAdapter {
         .map_err(|e| format!("Task join error: {}", e))?
     }
 
+    /// Builds UPDATE/INSERT/DELETE statements for the grid edits and executes
+    /// them sequentially inside the connection lock.
     async fn apply_table_edits(
         &self,
         table_name: &str,
@@ -745,22 +776,27 @@ impl DatabaseAdapter for SqliteAdapter {
         .map_err(|e| format!("Task join error: {}", e))?
     }
 
+    /// SQLite has no server-side extensions — always returns an empty list.
     async fn list_extensions(&self) -> Result<Vec<ExtensionInfo>, String> {
         Ok(Vec::new())
     }
 
+    /// Not supported on SQLite — always errors.
     async fn install_extension(&self, _name: &str, _schema: Option<&str>) -> Result<String, String> {
         Err("SQLite does not support server-side extensions via SQL".to_string())
     }
 
+    /// Not supported on SQLite — always errors.
     async fn update_extension(&self, _name: &str) -> Result<String, String> {
         Err("SQLite does not support server-side extensions via SQL".to_string())
     }
 
+    /// Not supported on SQLite — always errors.
     async fn drop_extension(&self, _name: &str) -> Result<String, String> {
         Err("SQLite does not support server-side extensions via SQL".to_string())
     }
 
+    /// Commits any open transaction on the connection.
     async fn commit(&self) -> Result<(), String> {
         let conn = self.conn.clone();
         tokio::task::spawn_blocking(move || {
@@ -772,6 +808,7 @@ impl DatabaseAdapter for SqliteAdapter {
         .map_err(|e| format!("Task join error: {}", e))?
     }
 
+    /// Rollbacks any open transaction on the connection.
     async fn rollback(&self) -> Result<(), String> {
         let conn = self.conn.clone();
         tokio::task::spawn_blocking(move || {
@@ -783,6 +820,8 @@ impl DatabaseAdapter for SqliteAdapter {
         .map_err(|e| format!("Task join error: {}", e))?
     }
 
+    /// Searches table/view/column/index names (metadata mode) or sampled row
+    /// data (fulltext mode) for matches to the query.
     async fn search(
         &self,
         connection_id: &str,
@@ -894,10 +933,13 @@ impl DatabaseAdapter for SqliteAdapter {
         Ok(hits)
     }
 
+    /// No explicit close needed — the `rusqlite::Connection` closes when dropped.
     async fn close(&self) {
         // rusqlite Connection closes on drop
     }
 
+    /// Creates a SQLite row trigger (`CREATE TRIGGER ... FOR EACH ROW`) from
+    /// the request, wrapping the body in BEGIN/END when needed.
     async fn create_trigger(&self, req: &CreateTriggerRequest) -> Result<String, String> {
         let name = req.name.trim();
         let table = req.table_name.trim();
@@ -943,6 +985,7 @@ impl DatabaseAdapter for SqliteAdapter {
         Ok(sql)
     }
 
+    /// Drops a SQLite trigger by name.
     async fn drop_trigger(
         &self,
         _schema: Option<&str>,
@@ -968,6 +1011,8 @@ impl DatabaseAdapter for SqliteAdapter {
         Ok(sql)
     }
 
+    /// Creates a view from a SELECT query; `replace` is emulated with
+    /// DROP VIEW IF EXISTS + CREATE VIEW.
     async fn create_view(&self, req: &CreateViewRequest) -> Result<String, String> {
         let name = req.name.trim();
         let query = req.query.trim().trim_end_matches(';');
@@ -997,6 +1042,7 @@ impl DatabaseAdapter for SqliteAdapter {
         Ok(sql)
     }
 
+    /// Returns the SELECT portion of a stored view's DDL from `sqlite_master`.
     async fn get_view_definition(
         &self,
         _schema: Option<&str>,
@@ -1024,6 +1070,7 @@ impl DatabaseAdapter for SqliteAdapter {
         .map_err(|e| format!("Task join error: {}", e))?
     }
 
+    /// Drops a SQLite view by name.
     async fn drop_view(
         &self,
         _schema: Option<&str>,
@@ -1054,6 +1101,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// Integration test covering SQLite schema introspection, querying, edits, views, and search.
     #[tokio::test]
     async fn test_sqlite_introspect_query_and_edit() {
         let tmp_dir = std::env::temp_dir();

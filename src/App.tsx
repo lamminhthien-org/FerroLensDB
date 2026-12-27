@@ -24,6 +24,7 @@ import { CreateSubscriptionModal } from "./components/modals/CreateSubscriptionM
 import { ConnectionErrorModal } from "./components/modals/ConnectionErrorModal";
 import { applyThemeToDocument } from "./themes/themeCatalog";
 
+/** Root application component that mounts the layout, global modals, theme/zoom listeners, and keyboard shortcuts. */
 export default function App() {
   const loadConnections = useAppStore((s) => s.loadConnections);
   const loadScriptBookmarks = useAppStore((s) => s.loadScriptBookmarks);

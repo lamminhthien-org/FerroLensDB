@@ -212,6 +212,7 @@ interface AppState {
   }) => Promise<ScriptBookmark | null>;
   removeScriptBookmark: (bookmarkId: string) => Promise<void>;
   openExtensionsTab: (connectionId: string, paneId?: string) => void;
+  /** Opens or focuses the database properties tab at the requested section. */
   openDatabaseTab: (
     connectionId: string,
     initialDbSection?: EditorTab["initialDbSection"],
@@ -272,6 +273,7 @@ const MIN_ZOOM = 0.7;
 const MAX_ZOOM = 2.0;
 const ZOOM_STEP = 0.1;
 
+/** Loads saved connection folder names from `localStorage`. */
 function loadInitialFolders(): string[] {
   try {
     const raw = localStorage.getItem(FOLDERS_STORAGE_KEY);
@@ -294,6 +296,7 @@ function loadInitialFolders(): string[] {
   return [];
 }
 
+/** Persists the list of connection folder names to `localStorage`. */
 function saveFoldersToStorage(folders: string[]) {
   try {
     localStorage.setItem(FOLDERS_STORAGE_KEY, JSON.stringify(folders));
@@ -302,6 +305,7 @@ function saveFoldersToStorage(folders: string[]) {
   }
 }
 
+/** Loads the persisted theme ID from `localStorage`, defaulting to `"ferrolensdb-dark"`. */
 function loadInitialTheme(): string {
   try {
     return localStorage.getItem(THEME_STORAGE_KEY) || "ferrolensdb-dark";
@@ -310,6 +314,7 @@ function loadInitialTheme(): string {
   }
 }
 
+/** Loads imported custom theme definitions from `localStorage`. */
 function loadCustomThemes(): ThemeDefinition[] {
   try {
     const raw = localStorage.getItem(CUSTOM_THEMES_STORAGE_KEY);
@@ -323,10 +328,12 @@ function loadCustomThemes(): ThemeDefinition[] {
   return [];
 }
 
+/** Clamps a zoom factor to `[MIN_ZOOM, MAX_ZOOM]` rounded to two decimal places. */
 function clampZoom(level: number): number {
   return Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, level)) * 100) / 100;
 }
 
+/** Loads the persisted zoom level from `localStorage`, defaulting to `1`. */
 function loadInitialZoom(): number {
   try {
     const raw = localStorage.getItem(ZOOM_STORAGE_KEY);
@@ -340,14 +347,17 @@ function loadInitialZoom(): number {
   return 1;
 }
 
+/** Builds a database-scoped connection ID in the form `"<connectionId>::<database>"`. */
 export const makeDbConnectionId = (connectionId: string, database: string) =>
   `${connectionId}::${database}`;
 
+/** Extracts the base connection ID by stripping any `"::<database>"` suffix. */
 export const getBaseConnectionId = (connectionId: string) => {
   const idx = connectionId.indexOf("::");
   return idx === -1 ? connectionId : connectionId.slice(0, idx);
 };
 
+/** Extracts the database name from a scoped connection ID, or returns `null` if unscoped. */
 export const getScopedDatabaseName = (connectionId: string): string | null => {
   const idx = connectionId.indexOf("::");
   return idx === -1 ? null : connectionId.slice(idx + 2) || null;
@@ -393,6 +403,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   themeId: loadInitialTheme(),
   customThemes: loadCustomThemes(),
 
+  /** Loads saved database connections from the backend and merges any referenced folders. */
   loadConnections: async () => {
     try {
       const list = await api.listConnections();
@@ -428,6 +439,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Loads saved SQL script bookmarks from the backend. */
   loadScriptBookmarks: async () => {
     try {
       const bookmarks = await api.listScriptBookmarks();
@@ -439,6 +451,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Creates a new connection folder if the name is non-empty and unique. */
   createFolder: (name) => {
     const trimmed = name.trim();
     if (!trimmed) return false;
@@ -458,6 +471,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     return true;
   },
 
+  /** Renames a connection folder and updates all connections assigned to it. */
   renameFolder: async (oldName, newName) => {
     const trimmed = newName.trim();
     if (!trimmed || trimmed === oldName) return false;
@@ -499,6 +513,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     return true;
   },
 
+  /** Deletes a connection folder and moves its connections back to the root level. */
   deleteFolder: async (name) => {
     const state = get();
     const nextFolders = state.folders.filter((f) => f !== name);
@@ -530,6 +545,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Moves a connection into the specified folder (or root when empty) and persists the change. */
   moveConnectionToFolder: async (connectionId, folder) => {
     const state = get();
     const conn = state.connections.find((c) => c.id === connectionId);
@@ -561,6 +577,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Opens the new connection wizard, optionally pre-selecting a default folder. */
   openNewConnectionModal: (defaultFolder = "") => {
     set((s) => ({
       newConnectionDefaultFolder: defaultFolder,
@@ -569,6 +586,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }));
   },
 
+  /** Opens the connection wizard in edit mode for an existing connection. */
   openEditConnectionModal: (conn) => {
     set((s) => ({
       editingConnection: conn,
@@ -577,46 +595,57 @@ export const useAppStore = create<AppState>((set, get) => ({
     }));
   },
 
+  /** Opens the install extensions modal for the given connection. */
   openInstallExtensionsModal: (connectionId) => {
     set({ installExtensionsConnectionId: connectionId });
   },
 
+  /** Closes the install extensions modal. */
   closeInstallExtensionsModal: () => {
     set({ installExtensionsConnectionId: null });
   },
 
+  /** Opens the create role modal for the given connection. */
   openCreateRoleModal: (connectionId) => {
     set({ createRoleConnectionId: connectionId });
   },
 
+  /** Closes the create role modal. */
   closeCreateRoleModal: () => {
     set({ createRoleConnectionId: null });
   },
 
+  /** Opens the create tablespace modal for the given connection. */
   openCreateTablespaceModal: (connectionId) => {
     set({ createTablespaceConnectionId: connectionId });
   },
 
+  /** Closes the create tablespace modal. */
   closeCreateTablespaceModal: () => {
     set({ createTablespaceConnectionId: null });
   },
 
+  /** Opens the create event trigger modal for the given connection. */
   openCreateEventTriggerModal: (connectionId) => {
     set({ createEventTriggerConnectionId: connectionId });
   },
 
+  /** Closes the create event trigger modal. */
   closeCreateEventTriggerModal: () => {
     set({ createEventTriggerConnectionId: null });
   },
 
+  /** Opens the create function modal for the given connection and optional schema. */
   openCreateFunctionModal: (connectionId, schema) => {
     set({ createFunctionTarget: { connectionId, schema: schema ?? null } });
   },
 
+  /** Closes the create function modal. */
   closeCreateFunctionModal: () => {
     set({ createFunctionTarget: null });
   },
 
+  /** Opens the create trigger modal for the given connection, table, and optional schema. */
   openCreateTriggerModal: (connectionId, tableName, schema) => {
     set({
       createTriggerTarget: {
@@ -627,10 +656,12 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  /** Closes the create trigger modal. */
   closeCreateTriggerModal: () => {
     set({ createTriggerTarget: null });
   },
 
+  /** Opens the create/edit view modal for the given connection, schema, and optional view name. */
   openCreateViewModal: (connectionId, schema, editingViewName) => {
     set({
       createViewTarget: {
@@ -641,18 +672,22 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  /** Closes the create/edit view modal. */
   closeCreateViewModal: () => {
     set({ createViewTarget: null });
   },
 
+  /** Opens the create publication modal for the given connection. */
   openCreatePublicationModal: (connectionId) => {
     set({ createPublicationConnectionId: connectionId });
   },
 
+  /** Closes the create publication modal. */
   closeCreatePublicationModal: () => {
     set({ createPublicationConnectionId: null });
   },
 
+  /** Opens the create/edit subscription modal for the given connection. */
   openCreateSubscriptionModal: (connectionId, editingSubscription) => {
     set({
       createSubscriptionTarget: {
@@ -662,20 +697,25 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  /** Closes the create/edit subscription modal. */
   closeCreateSubscriptionModal: () => {
     set({ createSubscriptionTarget: null });
   },
 
+  /** Displays the connection error popup dialog for a failed connection attempt. */
   showConnectionErrorPopup: (connectionId, connectionName, error) => {
     set({ connectionErrorPopup: { connectionId, connectionName, error } });
   },
 
+  /** Dismisses the currently visible connection error popup. */
   dismissConnectionErrorPopup: () => {
     set({ connectionErrorPopup: null });
   },
 
+  /** Sets the active connection ID in the store. */
   setActiveConnectionId: (id) => set({ activeConnectionId: id }),
 
+  /** Connects to the specified database connection and caches its schema metadata. */
   connect: async (connectionId) => {
     const state = get();
     if (state.connectingIds.includes(connectionId)) return false;
@@ -738,6 +778,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Switches a connection to another database and caches the resulting schema metadata. */
   switchDatabase: async (connectionId, database) => {
     const state = get();
     const baseId = getBaseConnectionId(connectionId);
@@ -791,6 +832,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Disconnects an active connection (or scoped database connection) and clears its cached schema. */
   disconnect: async (connectionId) => {
     try {
       await api.disconnectDb(connectionId);
@@ -814,6 +856,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Deletes a saved connection, disconnects it if active, and closes all of its open tabs. */
   deleteConnection: async (connectionId) => {
     try {
       if (get().connectedIds.includes(connectionId)) {
@@ -856,6 +899,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Re-fetches and updates cached schema metadata for an active connection. */
   refreshSchema: async (connectionId) => {
     try {
       const schema = await api.getSchemaMetadata(connectionId);
@@ -868,6 +912,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Loads and caches metadata for a table, returning the cached copy unless `force` is true. */
   loadTableMetadata: async (connectionId, tableName, force = false) => {
     const key = `${connectionId}::${tableName}`;
     const existing = get().tableMetadataCache[key];
@@ -884,6 +929,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Opens or focuses a table viewer tab, optionally jumping to a specific sub-tab or highlighted object. */
   openTableTab: (connectionId, tableName, paneId, options) => {
     const id = `table:${connectionId}:${tableName}`;
     set((s) => {
@@ -943,6 +989,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  /** Opens a new SQL editor tab (or focuses an existing one if `options.filePath` is already open). */
   openSqlTab: (connectionId, initialSql = "", title, paneId, options) => {
     const state = get();
     const connId =
@@ -1038,6 +1085,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Prompts the user to pick a `.sql` file from disk and opens it in a SQL editor tab. */
   openSqlFileFromDisk: async (connectionId, paneId) => {
     try {
       const picked = await pickOpenSqlFile();
@@ -1058,6 +1106,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Opens a bookmarked SQL script in an editor tab, or focuses it if already open. */
   openBookmarkedScript: async (bookmark, paneId) => {
     const state = get();
     const existing = state.tabs.find(
@@ -1088,6 +1137,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Saves a SQL tab's content to its current path (or a temp file) and auto-bookmarks it. */
   saveSqlTab: async (tabId, content) => {
     const tab = get().tabs.find((t) => t.id === tabId && t.type === "sql");
     if (!tab) return null;
@@ -1157,6 +1207,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Prompts the user for a destination path, saves a SQL tab there, and updates its bookmark. */
   saveSqlTabAs: async (tabId, content) => {
     const tab = get().tabs.find((t) => t.id === tabId && t.type === "sql");
     if (!tab) return null;
@@ -1248,6 +1299,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Prompts the user to save a bookmarked script to a new file path and updates its bookmark. */
   saveBookmarkedScriptAs: async (bookmark) => {
     try {
       const openTab = get().tabs.find(
@@ -1310,6 +1362,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Reveals a bookmarked SQL script file in the OS file manager. */
   revealScriptInFinder: async (bookmark) => {
     try {
       await api.revealInFileManager(bookmark.filePath);
@@ -1320,6 +1373,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Imports one or more SQL files from disk as bookmarks under the given connection/database. */
   importScriptFilesToBookmark: async (connectionId, databaseName) => {
     try {
       const picked = await pickScriptFilesToImport();
@@ -1379,6 +1433,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Saves a SQL script if needed and registers it as a bookmark in the Scripts folder. */
   bookmarkSqlScript: async ({
     tabId,
     name,
@@ -1435,6 +1490,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Deletes a script bookmark by ID from the backend and store state. */
   removeScriptBookmark: async (bookmarkId) => {
     try {
       await api.deleteScriptBookmark(bookmarkId);
@@ -1447,6 +1503,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Opens or focuses the extensions manager tab for the given connection. */
   openExtensionsTab: (connectionId, paneId) => {
     const id = `extensions:${connectionId}`;
     const conn = get().connections.find((c) => c.id === getBaseConnectionId(connectionId));
@@ -1484,6 +1541,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  /** Opens or focuses the database properties tab at the requested section. */
   openDatabaseTab: (
     connectionId,
     initialDbSection = "extensions",
@@ -1547,6 +1605,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  /** Opens or focuses a PostgreSQL role inspector tab. */
   openRoleTab: (connectionId, roleName, paneId) => {
     const id = `role:${connectionId}:${roleName}`;
     set((s) => {
@@ -1584,6 +1643,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  /** Closes an editor tab and removes it from the split layout tree. */
   closeTab: (tabId) => {
     set((s) => {
       const closing = s.tabs.find((t) => t.id === tabId);
@@ -1600,6 +1660,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  /** Closes the topmost open modal/popup, or the active editor tab if no modal is open. */
   closeActiveModalOrTab: () => {
     const state = get();
     if (state.connectionErrorPopup) {
@@ -1663,6 +1724,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Focuses a tab within its pane (or a specified pane) and updates the active connection. */
   setActiveTab: (tabId, paneId) => {
     set((s) => {
       const tab = s.tabs.find((t) => t.id === tabId);
@@ -1682,6 +1744,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  /** Marks a layout pane as active and syncs `activeConnectionId` to its active tab. */
   setActivePane: (paneId) => {
     set((s) => {
       const leaf = findLeaf(s.layout, paneId);
@@ -1694,12 +1757,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  /** Patches fields on an open editor tab by ID. */
   updateTab: (tabId, patch) => {
     set((s) => ({
       tabs: s.tabs.map((t) => (t.id === tabId ? { ...t, ...patch } : t)),
     }));
   },
 
+  /** Updates a SQL tab's target connection and active schema, syncing `activeConnectionId`. */
   setSqlTabContext: (tabId, connectionId, activeSchema) => {
     set((s) => ({
       tabs: s.tabs.map((t) =>
@@ -1715,6 +1780,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }));
   },
 
+  /** Moves a tab into the center of a target pane or splits the target pane in the drop direction. */
   dropTabOnPane: (tabId, targetPaneId, position, insertIndex) => {
     set((s) => {
       const tab = s.tabs.find((t) => t.id === tabId);
@@ -1755,6 +1821,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  /** Splits the target (or active) pane in the given direction with a new empty pane. */
   splitPane: (direction, paneId) => {
     set((s) => {
       const targetId = paneId ?? s.activePaneId;
@@ -1770,12 +1837,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  /** Updates the size ratio of a split node in the layout tree. */
   resizeSplit: (splitId, ratio) => {
     set((s) => ({
       layout: resizeSplitNode(s.layout, splitId, ratio),
     }));
   },
 
+  /** Collapses all split panes into a single pane while preserving the active tab. */
   collapseSplits: () => {
     set((s) => {
       if (!isSplitLayout(s.layout)) return s;
@@ -1791,6 +1860,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  /** Sets the transaction mode for a connection on the backend and updates store state. */
   setTransactionMode: async (connectionId, mode) => {
     try {
       await api.setTransactionMode(connectionId, mode);
@@ -1803,6 +1873,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  /** Toggles the read-only flag for a connection in local state. */
   toggleReadOnly: (connectionId) => {
     set((s) => ({
       readOnlyMap: {
@@ -1812,6 +1883,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }));
   },
 
+  /** Opens or closes a global modal dialog by key. */
   setModal: (modal, open) => {
     set((s) => ({
       modals: { ...s.modals, [modal]: open },
@@ -1819,8 +1891,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     }));
   },
 
+  /** Sets the transient message shown in the status bar. */
   setStatusMessage: (msg) => set({ statusMessage: msg }),
 
+  /** Clamps, persists, and applies a new UI zoom level. */
   setZoomLevel: (level) => {
     const next = clampZoom(level);
     try {
@@ -1834,18 +1908,22 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  /** Increases the UI zoom level by one step. */
   zoomIn: () => {
     get().setZoomLevel(get().zoomLevel + ZOOM_STEP);
   },
 
+  /** Decreases the UI zoom level by one step. */
   zoomOut: () => {
     get().setZoomLevel(get().zoomLevel - ZOOM_STEP);
   },
 
+  /** Resets the UI zoom level back to 100%. */
   resetZoom: () => {
     get().setZoomLevel(1);
   },
 
+  /** Applies and persists the selected theme ID. */
   setTheme: (themeId) => {
     const { customThemes } = get();
     const resolved = applyThemeToDocument(themeId, customThemes);
@@ -1860,6 +1938,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  /** Adds or replaces a custom theme, persists it, and activates it immediately. */
   addCustomTheme: (theme) => {
     const nextCustom = [
       ...get().customThemes.filter((t) => t.id !== theme.id),
@@ -1882,6 +1961,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  /** Removes a custom theme from storage and falls back to default dark if it was active. */
   removeCustomTheme: (themeId) => {
     const nextCustom = get().customThemes.filter((t) => t.id !== themeId);
     const nextThemeId =

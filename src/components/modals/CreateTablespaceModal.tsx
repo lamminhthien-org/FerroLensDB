@@ -8,6 +8,7 @@ interface CreateTablespaceModalProps {
   onClose: () => void;
 }
 
+/** Modal form for creating a PostgreSQL tablespace with a name, location path, and optional owner. */
 export function CreateTablespaceModal({
   connectionId,
   onClose,
@@ -24,6 +25,7 @@ export function CreateTablespaceModal({
 
   const roles = schemas[connectionId]?.roles ?? [];
 
+  /** Submits the create-tablespace request, refreshes schema metadata, and resets/closes the modal. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = name.trim();

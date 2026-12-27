@@ -92,6 +92,7 @@ const DB_TILES: DbTile[] = [
 
 const CATEGORIES = ["All", "Popular", "SQL", "NoSQL", "Cloud", "Analytical", "Embedded"];
 
+/** Multi-step wizard modal for creating a new database connection or editing an existing one. */
 export function NewConnectionWizard() {
   const {
     folders,
@@ -202,6 +203,7 @@ export function NewConnectionWizard() {
     );
   }, [category, search, sortBy]);
 
+  /** Selects a database engine tile and populates sensible default port, database, username, and SSL settings. */
   const handleSelectEngine = (tile: DbTile) => {
     setSelectedEngine(tile.engine);
     setSelectedDriverId(tile.driverId);
@@ -239,6 +241,7 @@ export function NewConnectionWizard() {
     setTestResult(null);
   };
 
+  /** Builds a `ConnectionConfig` object from the current wizard form state. */
   const buildConfig = (): ConnectionConfig => {
     const driverProperties: Record<string, string> = {};
     for (const row of propRows) {
@@ -285,6 +288,7 @@ export function NewConnectionWizard() {
     };
   };
 
+  /** Opens a native file dialog to pick an SQLite database file. */
   const handleBrowseSqlite = async () => {
     try {
       const selected = await openDialog({
@@ -306,6 +310,7 @@ export function NewConnectionWizard() {
     }
   };
 
+  /** Tests the current connection configuration against the backend and displays the result. */
   const handleTest = async () => {
     setTesting(true);
     setTestResult(null);
@@ -319,6 +324,7 @@ export function NewConnectionWizard() {
     }
   };
 
+  /** Saves the connection configuration, reloads connections, and (re)connects as needed. */
   const handleSave = async () => {
     setSaving(true);
     try {
@@ -967,6 +973,7 @@ export function NewConnectionWizard() {
   );
 }
 
+/** Labeled form field wrapper for connection wizard inputs. */
 function Field({
   label,
   children,

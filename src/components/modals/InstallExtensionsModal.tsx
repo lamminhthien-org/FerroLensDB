@@ -4,6 +4,7 @@ import { api } from "../../api/tauri";
 import { useAppStore } from "../../store/useAppStore";
 import type { ExtensionInfo } from "../../types";
 
+/** Modal for browsing and installing available PostgreSQL extensions into a chosen schema. */
 export function InstallExtensionsModal() {
   const {
     installExtensionsConnectionId,
@@ -77,6 +78,7 @@ export function InstallExtensionsModal() {
 
   if (!connectionId) return null;
 
+  /** Installs the selected (or double-clicked) extension into the chosen schema and refreshes metadata. */
   const handleInstall = async (nameOverride?: string) => {
     const targetName = nameOverride ?? selectedName;
     if (!targetName) return;

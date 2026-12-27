@@ -140,6 +140,7 @@ async function renderSvgToPngBytes(
   }
 }
 
+/** Saves binary bytes to disk via the Tauri save dialog, falling back to a browser download. */
 async function saveBinaryFile(
   bytes: Uint8Array,
   defaultFileName: string,
@@ -184,6 +185,7 @@ async function saveBinaryFile(
   return true;
 }
 
+/** Interactive studio modal for configuring, previewing, and exporting pivot tables and charts. */
 export const ChartPivotModal: React.FC<ChartPivotModalProps> = ({
   isOpen,
   onClose,
@@ -232,6 +234,7 @@ export const ChartPivotModal: React.FC<ChartPivotModalProps> = ({
 
   if (!isOpen) return null;
 
+  /** Adds or removes a value column from the Y-axis series selection (keeping at least one). */
   const toggleYColumn = (colName: string) => {
     setActiveSuggestionId(null);
     setConfig((prev) => {
@@ -247,6 +250,7 @@ export const ChartPivotModal: React.FC<ChartPivotModalProps> = ({
     });
   };
 
+  /** Exports the currently previewed chart as an SVG file. */
   const handleExportSvg = async () => {
     setIsExporting(true);
     setStatusMessage(null);
@@ -264,6 +268,7 @@ export const ChartPivotModal: React.FC<ChartPivotModalProps> = ({
     }
   };
 
+  /** Exports the current pivot table and embedded chart image to a new Excel workbook. */
   const handleExportSingleExcel = async () => {
     setIsExporting(true);
     setStatusMessage(null);
@@ -293,6 +298,7 @@ export const ChartPivotModal: React.FC<ChartPivotModalProps> = ({
     }
   };
 
+  /** Exports all auto-suggested charts and their pivot data to separate sheets in one Excel workbook. */
   const handleExportAllAutoExcel = async () => {
     if (autoSuggestions.length === 0) return;
     setIsExporting(true);

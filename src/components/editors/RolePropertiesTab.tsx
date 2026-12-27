@@ -99,6 +99,7 @@ const SUB_TABS: {
   },
 ];
 
+/** Converts role detail metadata into editable form state. */
 function detailToForm(detail: RoleDetailInfo): RoleFormState {
   return {
     description: detail.description ?? "",
@@ -114,6 +115,7 @@ function detailToForm(detail: RoleDetailInfo): RoleFormState {
   };
 }
 
+/** Renders the role properties editor tab for managing role attributes, memberships, settings, object permissions, and DDL. */
 export function RolePropertiesTab({ tab }: RolePropertiesTabProps) {
   const { schemas, refreshSchema, switchDatabase, closeTab, setStatusMessage } =
     useAppStore();
@@ -164,6 +166,7 @@ export function RolePropertiesTab({ tab }: RolePropertiesTabProps) {
     useState<RolePermissionUpdateRequest | null>(null);
   const [permModalError, setPermModalError] = useState<string | null>(null);
 
+  /** Loads the role's details and initializes the editable form state. */
   const loadRole = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -208,6 +211,7 @@ export function RolePropertiesTab({ tab }: RolePropertiesTabProps) {
     );
   }, [detail, form]);
 
+  /** Saves modified role attributes and settings to the database. */
   const handleSave = async () => {
     if (!detail || !form || !isDirty) return;
     setSaving(true);
@@ -235,12 +239,14 @@ export function RolePropertiesTab({ tab }: RolePropertiesTabProps) {
     }
   };
 
+  /** Discards unsaved form edits and resets the form to the last loaded role details. */
   const handleRevert = () => {
     if (!detail) return;
     setForm(detailToForm(detail));
     setError(null);
   };
 
+  /** Confirms and drops the current role, then refreshes schema metadata and closes the tab. */
   const handleDropRole = async () => {
     if (!detail) return;
     const confirmed = window.confirm(
@@ -278,6 +284,7 @@ export function RolePropertiesTab({ tab }: RolePropertiesTabProps) {
       .filter((n) => n !== detail.name && !currentSet.has(n));
   }, [allRoles, detail]);
 
+  /** Grants the current role to the selected member role. */
   const handleGrantMember = async () => {
     if (!detail || !memberToAdd) return;
     setMembershipBusy(true);
@@ -294,6 +301,7 @@ export function RolePropertiesTab({ tab }: RolePropertiesTabProps) {
     }
   };
 
+  /** Revokes the current role from the specified member role. */
   const handleRevokeMember = async (member: string) => {
     if (!detail) return;
     setMembershipBusy(true);
@@ -309,6 +317,7 @@ export function RolePropertiesTab({ tab }: RolePropertiesTabProps) {
     }
   };
 
+  /** Grants the selected parent role to the current role. */
   const handleGrantParentRole = async () => {
     if (!detail || !parentRoleToAdd) return;
     setMembershipBusy(true);
@@ -330,6 +339,7 @@ export function RolePropertiesTab({ tab }: RolePropertiesTabProps) {
     }
   };
 
+  /** Revokes the specified parent role from the current role. */
   const handleRevokeParentRole = async (parentRole: string) => {
     if (!detail) return;
     setMembershipBusy(true);
@@ -351,6 +361,7 @@ export function RolePropertiesTab({ tab }: RolePropertiesTabProps) {
   };
 
   // Permissions handlers
+  /** Switches the database context used to inspect and edit object permissions. */
   const handleSelectPermDatabase = async (dbName: string) => {
     if (!dbName || dbName === currentPermDb) return;
     setSelectedObj(null);
@@ -381,6 +392,7 @@ export function RolePropertiesTab({ tab }: RolePropertiesTabProps) {
     }
   };
 
+  /** Selects a database object and loads the role's permissions on it. */
   const handleSelectPermObject = async (obj: SelectedPermObject) => {
     setSelectedObj(obj);
     setPermLoading(true);
@@ -404,6 +416,7 @@ export function RolePropertiesTab({ tab }: RolePropertiesTabProps) {
     }
   };
 
+  /** Toggles the granted state for a specific privilege, clearing WITH GRANT when revoked. */
   const togglePrivilege = (privilege: string, granted: boolean) => {
     setPermissions((prev) =>
       prev.map((p) =>
@@ -414,6 +427,7 @@ export function RolePropertiesTab({ tab }: RolePropertiesTabProps) {
     );
   };
 
+  /** Toggles the WITH GRANT OPTION flag for a privilege, enabling the grant when checked. */
   const toggleWithGrant = (privilege: string, withGrant: boolean) => {
     setPermissions((prev) =>
       prev.map((p) =>
@@ -424,16 +438,19 @@ export function RolePropertiesTab({ tab }: RolePropertiesTabProps) {
     );
   };
 
+  /** Marks all listed privileges as granted in the local editor state. */
   const handleGrantAll = () => {
     setPermissions((prev) => prev.map((p) => ({ ...p, granted: true })));
   };
 
+  /** Clears all granted and WITH GRANT flags in the local editor state. */
   const handleRevokeAll = () => {
     setPermissions((prev) =>
       prev.map((p) => ({ ...p, granted: false, withGrant: false }))
     );
   };
 
+  /** Computes the diff of permission changes and opens the confirmation modal. */
   const handleApplyPermissions = () => {
     if (!selectedObj) return;
     setPermError(null);
@@ -469,6 +486,7 @@ export function RolePropertiesTab({ tab }: RolePropertiesTabProps) {
     });
   };
 
+  /** Executes the pending permission update request after user confirmation. */
   const handleConfirmApplyPermissions = async () => {
     if (!pendingPermRequest || !selectedObj) return;
     setPermSaving(true);
@@ -488,6 +506,7 @@ export function RolePropertiesTab({ tab }: RolePropertiesTabProps) {
     }
   };
 
+  /** Copies the generated role DDL to the clipboard. */
   const handleCopyDdl = async () => {
     if (!detail?.ddl) return;
     try {

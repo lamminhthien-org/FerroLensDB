@@ -63,6 +63,12 @@ pub struct MongoAdapter {
 }
 
 impl MongoAdapter {
+    /// Connects to MongoDB / Amazon DocumentDB from a connection config: accepts
+    /// a URI (driver property `uri`/`connectionString` or host starting with
+    /// `mongodb://` / `mongodb+srv://`) or host + port + credentials, applies
+    /// driver properties (retryWrites=false for DocumentDB, directConnection,
+    /// replicaSet, authSource, TLS options with the built-in AWS CA bundle),
+    /// and verifies connectivity with a `ping` command.
     pub async fn connect(config: &ConnectionConfig) -> Result<Self, String> {
         let is_docdb = config.engine == DbEngine::Documentdb;
         let props = config.driver_properties.as_ref();
@@ -243,10 +249,13 @@ impl MongoAdapter {
         })
     }
 
+    /// Returns a handle to the adapter's target database.
     fn db(&self) -> mongodb::Database {
         self.client.database(&self.database_name)
     }
 
+    /// Returns the list of common BSON data types exposed to the frontend
+    /// (for schema creation UIs).
     fn bson_data_types() -> Vec<DataTypeInfo> {
         vec![
             DataTypeInfo { name: "objectId".to_string(), category: "string".to_string() },
@@ -266,10 +275,13 @@ impl MongoAdapter {
 
 #[async_trait]
 impl DatabaseAdapter for MongoAdapter {
+    /// Returns the database engine this adapter handles (MongoDB / DocumentDB).
     fn engine(&self) -> DbEngine {
         self.engine.clone()
     }
 
+    /// Returns schema metadata (collections, views, indexes) for the given
+    /// connection id, treating MongoDB collections as tables and views as views.
     async fn get_schema_metadata(&self, connection_id: &str) -> Result<SchemaMetadata, String> {
         let db = self.db();
 
@@ -355,6 +367,8 @@ impl DatabaseAdapter for MongoAdapter {
         })
     }
 
+    /// Returns detailed metadata for one collection: sampled fields and types,
+    /// indexes, and inferred DDL based on up to 100 sampled documents.
     async fn get_table_metadata(&self, table_name: &str) -> Result<TableMetadata, String> {
         let db = self.db();
         let coll = db.collection::<Document>(table_name);
@@ -473,6 +487,8 @@ impl DatabaseAdapter for MongoAdapter {
         })
     }
 
+    /// Fetches one page of documents from a collection with optional WHERE /
+    /// ORDER BY / LIMIT / OFFSET, translating the filter via mongo_sql.
     async fn query_table_data(
         &self,
         table_name: &str,
@@ -539,6 +555,8 @@ impl DatabaseAdapter for MongoAdapter {
         Ok(res)
     }
 
+    /// Returns the most frequent distinct values (with counts) for a column,
+    /// using a MongoDB aggregation $group pipeline limited to 500 entries.
     async fn get_distinct_values(
         &self,
         table_name: &str,
@@ -581,10 +599,14 @@ impl DatabaseAdapter for MongoAdapter {
         Ok(out)
     }
 
+    /// Executes arbitrary SQL against the live connection by translating it to
+    /// MongoDB queries via mongo_sql, returning rows or affected row count.
     async fn execute_sql(&self, sql: &str) -> Result<QueryResult, String> {
         execute_sql_script(&self.client, &self.database_name, sql).await
     }
 
+    /// Like `execute_sql`, but runs the SQL against the named schema's
+    /// database (defaults to the adapter's database) via mongo_sql translation.
     async fn execute_sql_in_schema(
         &self,
         sql: &str,
@@ -597,6 +619,8 @@ impl DatabaseAdapter for MongoAdapter {
         execute_sql_script(&self.client, target_db, sql).await
     }
 
+    /// Applies grid edits (cell updates, inserts, deletes) to a collection using
+    /// `_id`-based filters, returning the executed MongoDB shell-style statements.
     async fn apply_table_edits(
         &self,
         table_name: &str,
@@ -659,30 +683,38 @@ impl DatabaseAdapter for MongoAdapter {
         Ok(executed)
     }
 
+    /// Returns an empty list: extensions are not applicable to MongoDB / DocumentDB.
     async fn list_extensions(&self) -> Result<Vec<ExtensionInfo>, String> {
         Ok(vec![])
     }
 
+    /// Returns an error: extensions are not applicable to MongoDB / DocumentDB.
     async fn install_extension(&self, _name: &str, _schema: Option<&str>) -> Result<String, String> {
         Err("Extensions are not applicable to MongoDB / DocumentDB".to_string())
     }
 
+    /// Returns an error: extensions are not applicable to MongoDB / DocumentDB.
     async fn update_extension(&self, _name: &str) -> Result<String, String> {
         Err("Extensions are not applicable to MongoDB / DocumentDB".to_string())
     }
 
+    /// Returns an error: extensions are not applicable to MongoDB / DocumentDB.
     async fn drop_extension(&self, _name: &str) -> Result<String, String> {
         Err("Extensions are not applicable to MongoDB / DocumentDB".to_string())
     }
 
+    /// Commits the current transaction: a no-op for MongoDB / DocumentDB.
     async fn commit(&self) -> Result<(), String> {
         Ok(())
     }
 
+    /// Rolls back the current transaction: a no-op for MongoDB / DocumentDB.
     async fn rollback(&self) -> Result<(), String> {
         Ok(())
     }
 
+    /// Searches collections (and sampled document data, depending on `mode`)
+    /// for matches to `query`, returning `SearchHit` entries.
     async fn search(
         &self,
         connection_id: &str,
@@ -744,6 +776,7 @@ impl DatabaseAdapter for MongoAdapter {
         Ok(hits)
     }
 
+    /// Closes the underlying MongoDB client connection pool (client cleans up on drop).
     async fn close(&self) {
         // mongodb::Client cleans up its connection pool on drop
     }

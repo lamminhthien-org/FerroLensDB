@@ -27,6 +27,7 @@ use super::{app_data_dir, set_restrictive_file_permissions};
 
 static SECRETS_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
+/// Acquires the process-wide mutex guarding reads and writes to the encrypted secrets file.
 fn lock_secrets() -> std::sync::MutexGuard<'static, ()> {
     SECRETS_LOCK
         .get_or_init(|| Mutex::new(()))
@@ -40,14 +41,17 @@ struct EncryptedSecretsFile {
     ciphertext: String,
 }
 
+/// Returns the path to the base64-encoded AES-256 key file (`~/.db-client/.key`).
 fn key_file_path() -> Result<PathBuf, String> {
     Ok(app_data_dir()?.join(".key"))
 }
 
+/// Returns the path to the encrypted secrets file (`~/.db-client/secrets.enc`).
 fn secrets_file_path() -> Result<PathBuf, String> {
     Ok(app_data_dir()?.join("secrets.enc"))
 }
 
+/// Loads the existing 256-bit encryption key from disk, or generates and persists a new one.
 fn load_or_create_key() -> Result<[u8; 32], String> {
     let path = key_file_path()?;
     if path.exists() {
@@ -72,6 +76,7 @@ fn load_or_create_key() -> Result<[u8; 32], String> {
     Ok(key_bytes)
 }
 
+/// Reads and decrypts all stored connection passwords from `~/.db-client/secrets.enc`.
 fn read_all_secrets() -> Result<HashMap<String, String>, String> {
     let path = secrets_file_path()?;
     if !path.exists() {
@@ -106,6 +111,7 @@ fn read_all_secrets() -> Result<HashMap<String, String>, String> {
         .map_err(|e| format!("Failed to parse decrypted secrets: {}", e))
 }
 
+/// Encrypts and atomically writes the full connection password map to `~/.db-client/secrets.enc`.
 fn write_all_secrets(map: &HashMap<String, String>) -> Result<(), String> {
     let key_bytes = load_or_create_key()?;
     let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&key_bytes));
@@ -135,7 +141,9 @@ fn write_all_secrets(map: &HashMap<String, String>) -> Result<(), String> {
     Ok(())
 }
 
-/// Store a connection password in the local AES-256-GCM encrypted store (`~/.db-client/secrets.enc`).
+/// Stores a connection password in the local AES-256-GCM encrypted store
+/// (`~/.db-client/secrets.enc`). Passwords are encrypted at rest with a
+/// randomly generated 256-bit key and written atomically via temp-file rename.
 pub fn set_password(connection_id: &str, password: &str) -> Result<(), String> {
     let _guard = lock_secrets();
     let mut map = read_all_secrets()?;
@@ -143,7 +151,7 @@ pub fn set_password(connection_id: &str, password: &str) -> Result<(), String> {
     write_all_secrets(&map)
 }
 
-/// Retrieve a connection password from the local encrypted store.
+/// Retrieves a connection password from the local encrypted store.
 /// Returns `Ok(None)` if no password is stored for this connection.
 pub fn get_password(connection_id: &str) -> Result<Option<String>, String> {
     let _guard = lock_secrets();
@@ -151,7 +159,7 @@ pub fn get_password(connection_id: &str) -> Result<Option<String>, String> {
     Ok(map.get(connection_id).cloned())
 }
 
-/// Delete a connection password from the local encrypted store.
+/// Deletes a connection password from the local encrypted store.
 /// Succeeds silently if no entry exists.
 pub fn delete_password(connection_id: &str) -> Result<(), String> {
     let _guard = lock_secrets();
@@ -166,6 +174,7 @@ pub fn delete_password(connection_id: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// Verifies storing, retrieving, and deleting a password in the local encrypted store.
     #[test]
     fn encrypts_reads_and_deletes_password_roundtrip() {
         let test_id = format!("__unit_test_conn_{}", uuid::Uuid::new_v4());

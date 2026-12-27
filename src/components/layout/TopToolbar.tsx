@@ -38,6 +38,10 @@ import { ChooseDatabaseSchemaModal } from "../modals/ChooseDatabaseSchemaModal";
 import { findLeaf, getFirstLeaf } from "../../utils/layoutTree";
 import { resolveActiveSchemaName } from "../../utils/sqlAutocomplete";
 
+/**
+ * Renders the top application toolbar with connection controls, SQL actions,
+ * transaction management, active database/schema selector, and layout splits.
+ */
 export function TopToolbar() {
   const {
     connections,
@@ -127,6 +131,7 @@ export function TopToolbar() {
       ? `${activeSchemaName}@${activeDbName}`
       : activeDbName;
 
+  /** Commits the active manual transaction on the selected connection. */
   const handleCommit = async () => {
     if (!activeConnectionId) return;
     try {
@@ -137,6 +142,7 @@ export function TopToolbar() {
     }
   };
 
+  /** Rolls back the active manual transaction on the selected connection. */
   const handleRollback = async () => {
     if (!activeConnectionId) return;
     try {

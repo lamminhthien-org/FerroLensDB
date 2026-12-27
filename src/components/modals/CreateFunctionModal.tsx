@@ -24,6 +24,7 @@ const PG_RETURN_TYPES = [
 
 const PG_LANGUAGES = ["plpgsql", "sql"];
 
+/** Modal form with quick templates and live SQL preview for creating a database function. */
 export function CreateFunctionModal({
   connectionId,
   defaultSchema,
@@ -60,6 +61,7 @@ export function CreateFunctionModal({
 
   if (!connectionId) return null;
 
+  /** Populates parameters, return type, language, and body from a starter function template. */
   const applyTemplate = (kind: "trigger" | "event_trigger" | "scalar") => {
     if (isMysql) {
       setParameters("a INT, b INT");
@@ -85,6 +87,7 @@ export function CreateFunctionModal({
     }
   };
 
+  /** Submits the create-function request, refreshes schema metadata, and closes the modal. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !returnType.trim() || !body.trim()) return;

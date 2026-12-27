@@ -8,6 +8,7 @@ interface CreateRoleModalProps {
   onClose: () => void;
 }
 
+/** Modal form for creating a new database role or user with optional login password. */
 export function CreateRoleModal({
   connectionId,
   onClose,
@@ -23,6 +24,7 @@ export function CreateRoleModal({
 
   if (!connectionId) return null;
 
+  /** Submits the create-role request, refreshes schema metadata, and resets/closes the modal. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = name.trim();

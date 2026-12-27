@@ -143,6 +143,7 @@ export function removeTabFromLayout(
   return pruneEmpty ? pruneEmptyLeaves(updated) : updated;
 }
 
+/** Recursively removes `tabId` from its leaf without pruning empty branches. */
 function removeTabRaw(node: LayoutNode, tabId: string): LayoutNode {
   if (node.type === "leaf") {
     if (!node.tabIds.includes(tabId)) return node;
@@ -165,6 +166,7 @@ function removeTabRaw(node: LayoutNode, tabId: string): LayoutNode {
   return { ...node, first, second };
 }
 
+/** Collapses split nodes whose child leaf has no remaining tabs. */
 export function pruneEmptyLeaves(node: LayoutNode): LayoutNode {
   if (node.type === "leaf") return node;
   const first = pruneEmptyLeaves(node.first);
@@ -179,6 +181,7 @@ export function pruneEmptyLeaves(node: LayoutNode): LayoutNode {
   return { ...node, first, second };
 }
 
+/** Splits `targetPaneId` along `position` and moves `tabId` into the newly created pane. */
 export function splitPaneWithTab(
   node: LayoutNode,
   targetPaneId: string,
@@ -232,6 +235,7 @@ export function splitPaneWithTab(
   return { layout: pruned, newPaneId };
 }
 
+/** Splits `targetPaneId` in the given `direction`, moving its active tab if it has at least two tabs. */
 export function splitPaneEmpty(
   node: LayoutNode,
   targetPaneId: string,
@@ -284,6 +288,7 @@ export function splitPaneEmpty(
   return { layout: replaceTarget(node), newPaneId };
 }
 
+/** Moves `tabId` to `targetPaneId` (or reorders it within the same pane) at an optional `insertIndex`. */
 export function moveTabBetweenPanes(
   node: LayoutNode,
   tabId: string,
@@ -309,6 +314,7 @@ export function moveTabBetweenPanes(
   return pruneEmptyLeaves(added);
 }
 
+/** Updates the split `ratio` of `splitId`, clamped to the `[0.15, 0.85]` range. */
 export function resizeSplitNode(
   node: LayoutNode,
   splitId: string,
@@ -325,6 +331,7 @@ export function resizeSplitNode(
   return { ...node, first, second };
 }
 
+/** Collapses all split containers into a single `pane-main` leaf containing every unique tab. */
 export function collapseAllSplits(
   node: LayoutNode,
   preferredActiveTabId: string | null

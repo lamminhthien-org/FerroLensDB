@@ -352,6 +352,9 @@ pub async fn execute_sql_script(
     Ok(final_res)
 }
 
+/// Executes a raw MongoDB JSON command (e.g. `{ "ping": 1 }`) against the
+/// target database via `run_command`, rendering `cursor.firstBatch` documents
+/// as rows when present.
 async fn execute_raw_json_command(
     client: &Client,
     default_db: &str,
@@ -384,6 +387,8 @@ async fn execute_raw_json_command(
     Ok(documents_to_query_result(&[resp], None, json_str, start))
 }
 
+/// Implements `SHOW DATABASES` / `SHOW DBS` as a single-column result listing
+/// every database on the cluster.
 async fn exec_show_databases(
     client: &Client,
     sql: &str,
@@ -412,6 +417,8 @@ async fn exec_show_databases(
     })
 }
 
+/// Implements `SHOW TABLES` / `SHOW COLLECTIONS` as a single-column result
+/// listing every collection in the current database (sorted).
 async fn exec_show_collections(
     db: &Database,
     sql: &str,
@@ -444,6 +451,8 @@ async fn exec_show_collections(
     })
 }
 
+/// Implements `DESCRIBE <collection>` by sampling up to 50 documents and
+/// inferring field names, BSON types, nullability, and primary key info.
 async fn exec_describe_collection(
     db: &Database,
     coll_name: &str,
@@ -548,6 +557,11 @@ async fn exec_describe_collection(
     })
 }
 
+/// Translates a parsed SQL SELECT into a MongoDB aggregation pipeline:
+/// JOINs become `$lookup` + `$unwind`, WHERE becomes `$match`, GROUP BY and
+/// aggregate functions (COUNT/SUM/AVG/MIN/MAX) become `$group` + `$project`,
+/// DISTINCT becomes `$group`, and ORDER BY / OFFSET / LIMIT become
+/// `$sort` / `$skip` / `$limit` (capped at 1000 rows by default).
 async fn exec_select_query(
     client: &Client,
     default_db: &Database,
@@ -864,6 +878,8 @@ async fn exec_select_query(
     ))
 }
 
+/// Translates a SQL `INSERT ... VALUES` into MongoDB `insert_many` documents,
+/// converting `_id` string values to ObjectId where possible.
 async fn exec_insert(
     db: &Database,
     insert: &sqlparser::ast::Insert,
@@ -912,6 +928,8 @@ async fn exec_insert(
     ))
 }
 
+/// Translates a SQL `UPDATE ... SET ... [WHERE ...]` into a MongoDB
+/// `update_many` with a `$set` document built from the assignments.
 async fn exec_update(
     db: &Database,
     table: &TableFactor,
@@ -953,6 +971,7 @@ async fn exec_update(
     ))
 }
 
+/// Translates a SQL `DELETE FROM ... [WHERE ...]` into a MongoDB `delete_many`.
 async fn exec_delete(
     db: &Database,
     delete: &sqlparser::ast::Delete,
@@ -1059,6 +1078,8 @@ pub fn documents_to_query_result(
     }
 }
 
+/// Resolves a (possibly dotted) field path inside a BSON document, walking
+/// nested sub-documents (e.g. `address.city`).
 fn get_nested_bson<'a>(doc: &'a Document, path: &str) -> Option<&'a Bson> {
     if let Some(v) = doc.get(path) {
         return Some(v);
@@ -1080,6 +1101,8 @@ fn get_nested_bson<'a>(doc: &'a Document, path: &str) -> Option<&'a Bson> {
     current
 }
 
+/// Builds a single-row "status" `QueryResult` for write/utility statements
+/// (message, affected-row count, duration, and originating SQL).
 fn command_ok_result(msg: String, affected: u64, sql: &str, start: Instant) -> QueryResult {
     QueryResult {
         columns: vec![QueryColumn {
@@ -1098,6 +1121,8 @@ fn command_ok_result(msg: String, affected: u64, sql: &str, start: Instant) -> Q
     }
 }
 
+/// Extracts the collection name from a parsed SQL object name (the last
+/// dot-separated part).
 fn object_name_to_collection(name: &ObjectName) -> String {
     name.0
         .last()
@@ -1105,6 +1130,8 @@ fn object_name_to_collection(name: &ObjectName) -> String {
         .unwrap_or_else(|| name.to_string())
 }
 
+/// Splits a parsed SQL object name into (database, collection), treating
+/// two-part names as `db.collection` and single names as collection-only.
 fn split_db_and_collection(name: &ObjectName) -> (Option<String>, String) {
     if name.0.len() >= 2 {
         (
@@ -1116,6 +1143,8 @@ fn split_db_and_collection(name: &ObjectName) -> (Option<String>, String) {
     }
 }
 
+/// Converts a SQL expression (identifier or compound identifier) to a dotted
+/// field-name string, erroring on non-field expressions.
 fn expr_to_field_name(expr: &Expr) -> Result<String, String> {
     match expr {
         Expr::Identifier(ident) => Ok(ident.value.clone()),
@@ -1129,6 +1158,9 @@ fn expr_to_field_name(expr: &Expr) -> Result<String, String> {
     }
 }
 
+/// Removes the FROM-clause base alias prefix from a field name (e.g.
+/// `users.name` → `name`), leaving join-alias prefixes intact since `$lookup`
+/// stores joined data under the alias.
 fn strip_base_alias(field: &str, base_alias: &str, join_aliases: &HashSet<String>) -> String {
     if let Some(rest) = field.strip_prefix(&format!("{}.", base_alias)) {
         return rest.to_string();
@@ -1138,6 +1170,8 @@ fn strip_base_alias(field: &str, base_alias: &str, join_aliases: &HashSet<String
     field.to_string()
 }
 
+/// Extracts the (local_field, foreign_field) pair from a JOIN ... ON equality
+/// expression, handling either side referencing the joined alias.
 fn extract_join_fields(
     on_expr: &Expr,
     base_alias: &str,
@@ -1179,6 +1213,8 @@ fn extract_join_fields(
     Err("JOIN ON clause must be an equality expression (e.g. a.id = b.user_id)".to_string())
 }
 
+/// Returns true if the expression is an aggregate function call
+/// (COUNT / SUM / AVG / MIN / MAX).
 fn is_aggregate_expr(expr: &Expr) -> bool {
     match expr {
         Expr::Function(f) => {
@@ -1190,6 +1226,9 @@ fn is_aggregate_expr(expr: &Expr) -> bool {
     }
 }
 
+/// Builds the `$group` accumulator (e.g. `{ "$sum": 1 }`, `{ "$avg": "$price" }`)
+/// for an aggregate function call, returning the output column name and the
+/// accumulator document; returns `None` for non-aggregate expressions.
 fn try_build_agg_accumulator(
     expr: &Expr,
     alias: Option<&str>,
@@ -1244,10 +1283,14 @@ fn try_build_agg_accumulator(
     Ok(Some((out_name, Bson::Document(acc))))
 }
 
+/// Converts a SQL expression tree into a MongoDB filter document (no aliases).
 pub fn expr_to_mongo_filter(expr: &Expr) -> Result<Document, String> {
     expr_to_mongo_filter_with_alias(expr, "", &HashSet::new())
 }
 
+/// Converts a SQL expression tree into a MongoDB filter document, handling
+/// AND/OR, comparison operators, NOT, IS [NOT] NULL, IN / NOT IN, BETWEEN,
+/// LIKE / ILIKE (as `$regex`), with base/join alias stripping.
 fn expr_to_mongo_filter_with_alias(
     expr: &Expr,
     base_alias: &str,
@@ -1391,6 +1434,8 @@ fn expr_to_mongo_filter_with_alias(
     }
 }
 
+/// Converts a SQL LIKE pattern (`%`/`_`) into an anchored MongoDB regex string,
+/// escaping regex metacharacters.
 fn sql_like_to_regex(pattern: &str) -> String {
     let mut out = String::from("^");
     for ch in pattern.chars() {
@@ -1408,10 +1453,13 @@ fn sql_like_to_regex(pattern: &str) -> String {
     out
 }
 
+/// Evaluates a constant SQL literal into a BSON value (non-id fields).
 fn eval_constant_expr(expr: &Expr) -> Result<Bson, String> {
     eval_constant_expr_for_field(expr, false)
 }
 
+/// Evaluates a constant SQL literal into a BSON value; when `is_id_field` is
+/// true, 24-character hex strings are parsed as ObjectId.
 fn eval_constant_expr_for_field(expr: &Expr, is_id_field: bool) -> Result<Bson, String> {
     match expr {
         Expr::Value(val) => match val {

@@ -539,6 +539,7 @@ pub struct ScriptBookmark {
 mod tests {
     use super::*;
 
+    /// Verifies `ConnectionConfig` serializes fields in camelCase and omits `password` when `None`.
     #[test]
     fn serializes_connection_config_with_camel_case_and_omits_none_password() {
         let cfg = ConnectionConfig {

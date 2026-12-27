@@ -25,6 +25,8 @@ pub struct MysqlAdapter {
 }
 
 impl MysqlAdapter {
+    /// Opens a MySQL / MariaDB connection pool from a connection config, reading
+    /// host/port/username from config and defaulting to localhost:3306 / root.
     pub async fn connect(config: &ConnectionConfig) -> Result<Self, String> {
         let host = config.host.as_deref().unwrap_or("localhost");
         let port = config.port.unwrap_or(3306);
@@ -64,6 +66,9 @@ impl MysqlAdapter {
     }
 }
 
+/// Converts a single MySQL row cell to a JSON value, handling common types
+/// (BOOLEAN, TINYINT, INT, BIGINT, FLOAT, DOUBLE, DECIMAL, JSON, DATETIME,
+/// TIMESTAMP, DATE, TIME, BLOB / BINARY) and returning Null on missing data.
 fn mysql_cell_to_json(row: &MySqlRow, idx: usize) -> serde_json::Value {
     if let Ok(raw) = row.try_get_raw(idx) {
         if raw.is_null() {
@@ -130,6 +135,8 @@ fn mysql_cell_to_json(row: &MySqlRow, idx: usize) -> serde_json::Value {
     }
 }
 
+/// Returns the list of common MySQL data types exposed to the frontend
+/// (for schema creation UIs).
 fn mysql_data_types() -> Vec<DataTypeInfo> {
     vec![
         DataTypeInfo { name: "INT".into(), category: "number".into() },
@@ -147,6 +154,7 @@ fn mysql_data_types() -> Vec<DataTypeInfo> {
     ]
 }
 
+/// Returns the value of a column as a String, falling back to UTF-8 bytes if needed.
 fn get_mysql_str(row: &sqlx::mysql::MySqlRow, col: &str) -> String {
     row.try_get::<String, _>(col)
         .or_else(|_| {
@@ -156,6 +164,7 @@ fn get_mysql_str(row: &sqlx::mysql::MySqlRow, col: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Returns an optional column value as a String, converting UTF‑8 bytes when necessary.
 fn get_mysql_opt_str(row: &sqlx::mysql::MySqlRow, col: &str) -> Option<String> {
     row.try_get::<Option<String>, _>(col)
         .ok()
@@ -170,10 +179,12 @@ fn get_mysql_opt_str(row: &sqlx::mysql::MySqlRow, col: &str) -> Option<String> {
 
 #[async_trait]
 impl DatabaseAdapter for MysqlAdapter {
+    /// Returns `DbEngine::Mysql`.
     fn engine(&self) -> DbEngine {
         DbEngine::Mysql
     }
 
+    /// Loads tables, views, indexes, triggers, plugins/components, and optionally all schemas.
     async fn get_schema_metadata(&self, connection_id: &str) -> Result<SchemaMetadata, String> {
         let table_rows = sqlx::query(
             "SELECT CAST(TABLE_NAME AS CHAR) AS table_name, CAST(TABLE_TYPE AS CHAR) AS table_type
@@ -308,6 +319,7 @@ impl DatabaseAdapter for MysqlAdapter {
         })
     }
 
+    /// Introspects a table's columns, keys, foreign keys, incoming references, indexes, triggers, and DDL.
     async fn get_table_metadata(&self, table_name: &str) -> Result<TableMetadata, String> {
         let fk_rows = sqlx::query(
             "SELECT CAST(CONSTRAINT_NAME AS CHAR) AS constraint_name,
@@ -530,6 +542,7 @@ impl DatabaseAdapter for MysqlAdapter {
         })
     }
 
+    /// Queries a paginated slice of rows from a table, with optional filter, ordering, and first-page row count.
     async fn query_table_data(
         &self,
         table_name: &str,
@@ -569,6 +582,7 @@ impl DatabaseAdapter for MysqlAdapter {
         Ok(res)
     }
 
+    /// Returns up to 200 distinct values and their occurrence counts for a column, ordered by frequency.
     async fn get_distinct_values(
         &self,
         table_name: &str,
@@ -593,6 +607,7 @@ impl DatabaseAdapter for MysqlAdapter {
             .collect())
     }
 
+    /// Executes a SQL statement, returning up to `MAX_SQL_ROWS` rows for read queries or affected row count otherwise.
     async fn execute_sql(&self, sql: &str) -> Result<QueryResult, String> {
         let trimmed = sql.trim();
         let start = Instant::now();
@@ -684,6 +699,7 @@ impl DatabaseAdapter for MysqlAdapter {
         }
     }
 
+    /// Generates and executes UPDATE, INSERT, and DELETE statements for pending table grid edits.
     async fn apply_table_edits(
         &self,
         table_name: &str,
@@ -701,6 +717,7 @@ impl DatabaseAdapter for MysqlAdapter {
         Ok(statements)
     }
 
+    /// Lists MySQL plugins from `INFORMATION_SCHEMA.PLUGINS` and components from `mysql.component`.
     async fn list_extensions(&self) -> Result<Vec<ExtensionInfo>, String> {
         let mut results = Vec::new();
 
@@ -764,6 +781,7 @@ impl DatabaseAdapter for MysqlAdapter {
         Ok(results)
     }
 
+    /// Installs a MySQL plugin or server component by name or library SONAME.
     async fn install_extension(&self, name: &str, schema: Option<&str>) -> Result<String, String> {
         let sql = if name.starts_with("file://") {
             format!("INSTALL COMPONENT '{}'", name.replace('\'', "''"))
@@ -787,10 +805,12 @@ impl DatabaseAdapter for MysqlAdapter {
         Ok(sql)
     }
 
+    /// Unsupported on MySQL; returns an error explaining that updates require server package upgrades.
     async fn update_extension(&self, _name: &str) -> Result<String, String> {
         Err("MySQL plugins/components are updated via server package upgrades".to_string())
     }
 
+    /// Uninstalls a MySQL plugin or server component.
     async fn drop_extension(&self, name: &str) -> Result<String, String> {
         let sql = if name.starts_with("file://") {
             format!("UNINSTALL COMPONENT '{}'", name.replace('\'', "''"))
@@ -805,16 +825,19 @@ impl DatabaseAdapter for MysqlAdapter {
         Ok(sql)
     }
 
+    /// Commits any active transaction on the pool.
     async fn commit(&self) -> Result<(), String> {
         let _ = sqlx::query("COMMIT").execute(&self.pool).await;
         Ok(())
     }
 
+    /// Rolls back any active transaction on the pool.
     async fn rollback(&self) -> Result<(), String> {
         let _ = sqlx::query("ROLLBACK").execute(&self.pool).await;
         Ok(())
     }
 
+    /// Searches table/column metadata or sampled table row values for matches to `query`.
     async fn search(
         &self,
         connection_id: &str,
@@ -900,10 +923,12 @@ impl DatabaseAdapter for MysqlAdapter {
         Ok(hits)
     }
 
+    /// Closes the underlying MySQL connection pool.
     async fn close(&self) {
         self.pool.close().await;
     }
 
+    /// Creates a deterministic MySQL stored function, optionally dropping an existing one first.
     async fn create_function(&self, req: &CreateFunctionRequest) -> Result<String, String> {
         let name = req.name.trim();
         let return_type = req.return_type.trim();
@@ -929,6 +954,7 @@ impl DatabaseAdapter for MysqlAdapter {
         Ok(sql)
     }
 
+    /// Drops a MySQL stored function if it exists.
     async fn drop_function(
         &self,
         _schema: Option<&str>,
@@ -947,6 +973,7 @@ impl DatabaseAdapter for MysqlAdapter {
         Ok(sql)
     }
 
+    /// Creates a MySQL `FOR EACH ROW` trigger on the specified table.
     async fn create_trigger(&self, req: &CreateTriggerRequest) -> Result<String, String> {
         let name = req.name.trim();
         let table = req.table_name.trim();
@@ -971,6 +998,7 @@ impl DatabaseAdapter for MysqlAdapter {
         Ok(sql)
     }
 
+    /// Drops a MySQL trigger if it exists.
     async fn drop_trigger(
         &self,
         _schema: Option<&str>,
@@ -990,6 +1018,7 @@ impl DatabaseAdapter for MysqlAdapter {
         Ok(sql)
     }
 
+    /// Creates or replaces a MySQL view from a `SELECT` query.
     async fn create_view(&self, req: &CreateViewRequest) -> Result<String, String> {
         let name = req.name.trim();
         let query = req.query.trim().trim_end_matches(';');
@@ -1009,6 +1038,7 @@ impl DatabaseAdapter for MysqlAdapter {
         Ok(sql)
     }
 
+    /// Fetches a view's SQL definition from `information_schema.VIEWS`.
     async fn get_view_definition(
         &self,
         _schema: Option<&str>,
@@ -1025,6 +1055,7 @@ impl DatabaseAdapter for MysqlAdapter {
             .ok_or_else(|| format!("View '{}' not found", name))
     }
 
+    /// Drops a MySQL view if it exists.
     async fn drop_view(
         &self,
         _schema: Option<&str>,

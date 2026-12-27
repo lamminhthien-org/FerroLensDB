@@ -104,6 +104,7 @@ pub fn list_drivers() -> Result<Vec<DriverInfo>, String> {
 mod tests {
     use super::*;
 
+    /// Verifies all built-in native drivers are returned with non-empty, resolved versions.
     #[test]
     fn lists_all_native_rust_drivers_with_resolved_versions() {
         let drivers = list_drivers().expect("list_drivers should succeed");

@@ -81,6 +81,7 @@ const SECTIONS: {
   },
 ];
 
+/** Renders the database properties tab with metadata summary and section views for schemas, extensions, roles, storage, triggers, publications, subscriptions, and settings. */
 export function DatabasePropertiesTab({ tab }: DatabasePropertiesTabProps) {
   const {
     schemas,
@@ -168,6 +169,7 @@ export function DatabasePropertiesTab({ tab }: DatabasePropertiesTabProps) {
     };
   }, [subContextMenu]);
 
+  /** Refreshes database schema metadata from the backend. */
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
@@ -177,6 +179,7 @@ export function DatabasePropertiesTab({ tab }: DatabasePropertiesTabProps) {
     }
   };
 
+  /** Drops the currently selected extension and refreshes metadata. */
   const handleDropSelectedExt = async () => {
     if (!selectedExtName) return;
     setDropping(true);
@@ -196,6 +199,7 @@ export function DatabasePropertiesTab({ tab }: DatabasePropertiesTabProps) {
     }
   };
 
+  /** Drops the currently selected role and refreshes metadata. */
   const handleDropSelectedRole = async () => {
     if (!selectedRoleName) return;
     setDropping(true);
@@ -215,6 +219,7 @@ export function DatabasePropertiesTab({ tab }: DatabasePropertiesTabProps) {
     }
   };
 
+  /** Drops the currently selected tablespace and refreshes metadata. */
   const handleDropSelectedTablespace = async () => {
     if (!selectedTablespaceName) return;
     setDropping(true);
@@ -234,6 +239,7 @@ export function DatabasePropertiesTab({ tab }: DatabasePropertiesTabProps) {
     }
   };
 
+  /** Drops the currently selected event trigger and refreshes metadata. */
   const handleDropSelectedEventTrigger = async () => {
     if (!selectedEventTriggerName) return;
     setDropping(true);
@@ -273,6 +279,7 @@ export function DatabasePropertiesTab({ tab }: DatabasePropertiesTabProps) {
   const selectedEventTrigger =
     eventTriggerRows.find((et) => et.name === selectedEventTriggerName) ?? null;
 
+  /** Builds a CREATE EVENT TRIGGER SQL statement from an event trigger metadata row. */
   const buildEventTriggerDdl = (et: (typeof eventTriggerRows)[number]) => {
     const lines = [`CREATE EVENT TRIGGER "${et.name.replace(/"/g, '""')}"`];
     if (et.event) lines.push(`  ON ${et.event}`);
@@ -288,6 +295,7 @@ export function DatabasePropertiesTab({ tab }: DatabasePropertiesTabProps) {
     return lines.join("\n");
   };
 
+  /** Copies the selected event trigger's generated DDL to the clipboard. */
   const handleCopyEventTriggerDdl = async () => {
     if (!selectedEventTrigger) return;
     try {
@@ -318,6 +326,7 @@ export function DatabasePropertiesTab({ tab }: DatabasePropertiesTabProps) {
   const selectedSubscription =
     subscriptionRows.find((s) => s.name === selectedSubscriptionName) ?? null;
 
+  /** Builds a CREATE SUBSCRIPTION SQL statement from subscription metadata. */
   const buildSubscriptionDdl = (sub: SubscriptionInfo) => {
     const pubs =
       sub.publications.length > 0
@@ -331,6 +340,7 @@ export function DatabasePropertiesTab({ tab }: DatabasePropertiesTabProps) {
     return `CREATE SUBSCRIPTION "${sub.name.replace(/"/g, '""')}"\n  CONNECTION '${conn}'\n  PUBLICATION ${pubs || "/* none */"}\n  WITH (${opts.join(", ")});`;
   };
 
+  /** Copies the selected subscription's generated DDL to the clipboard. */
   const handleCopySubscriptionDdl = async () => {
     if (!selectedSubscription) return;
     try {
@@ -344,10 +354,12 @@ export function DatabasePropertiesTab({ tab }: DatabasePropertiesTabProps) {
     }
   };
 
+  /** Opens the subscription modal in edit mode for the given subscription. */
   const handleEditSubscription = (sub: SubscriptionInfo) => {
     openCreateSubscriptionModal(tab.connectionId, sub);
   };
 
+  /** Enables or disables a logical replication subscription and refreshes metadata. */
   const handleToggleSubscriptionEnabled = async (
     sub: SubscriptionInfo,
     enabled: boolean
@@ -370,6 +382,7 @@ export function DatabasePropertiesTab({ tab }: DatabasePropertiesTabProps) {
     }
   };
 
+  /** Prompts for confirmation and drops a subscription, optionally with CASCADE. */
   const handleDropSubscription = async (subName: string, cascade = false) => {
     const confirmMsg = cascade
       ? `Drop subscription "${subName}" CASCADE?`
@@ -398,6 +411,7 @@ export function DatabasePropertiesTab({ tab }: DatabasePropertiesTabProps) {
     }
   };
 
+  /** Fetches a subscription's DDL and opens it in a new SQL editor tab. */
   const handleViewSubscriptionDdl = async (subName: string) => {
     try {
       const ddl = await api.getSubscriptionDdl(tab.connectionId, subName);
@@ -1476,6 +1490,7 @@ export function DatabasePropertiesTab({ tab }: DatabasePropertiesTabProps) {
   );
 }
 
+/** Renders a simple single-column table of names with optional row selection. */
 function SimpleNameTable({
   header = "Name",
   items,
