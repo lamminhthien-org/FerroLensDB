@@ -10,6 +10,7 @@ mod metadata;
 mod query;
 mod replication;
 mod roles;
+mod table_metadata;
 
 use crate::db::{build_edit_statements, matches_query, quote_ident, DatabaseAdapter};
 use crate::models::{

@@ -1,41 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Editor, { type OnMount } from "@monaco-editor/react";
-
-type MonacoEditor = Parameters<OnMount>[0];
-type MonacoInstance = Parameters<OnMount>[1];
-import {
-  Play,
-  FileCode2,
-  AlignLeft,
-  Trash2,
-  Download,
-  FileJson,
-  FileCode,
-  FileSpreadsheet,
-  BarChart3,
-  AlertCircle,
-  CheckCircle2,
-  Clock,
-  Rows3,
-  Loader2,
-  X,
-  Columns2,
-  Rows2,
-  GripVertical,
-  Grid,
-  TableProperties,
-  Database,
-  Layers,
-  ChevronDown,
-  Server,
-  RefreshCw,
-  Save,
-  SaveAll,
-  FolderOpen,
-  Bookmark,
-  BookmarkCheck,
-  Highlighter,
-} from "lucide-react";
+import { type OnMount } from "@monaco-editor/react";
 import { api } from "../../api/tauri";
 import type {
   EditorTab,
@@ -54,80 +18,27 @@ import {
   resolveActiveSchemaName,
 } from "../../utils/sqlAutocomplete";
 import {
-  getMatchingWhereConditions,
   parseWhereConditions,
   type WhereCondition,
 } from "../../utils/whereHighlight";
+import {
+  RESULT_DRAG_MIME,
+  type ResultDock,
+  downloadBlob,
+  formatSql,
+  getBaseConnId,
+  getScopedDb,
+  splitStatements,
+} from "./sql/utils";
+import { SqlContextBar } from "./sql/SqlContextBar";
+import { SqlEditorPane } from "./sql/SqlEditorPane";
+import { SqlResultsPane } from "./sql/SqlResultsPane";
 
-type ResultDock = "bottom" | "right" | "top" | "left";
-const RESULT_DRAG_MIME = "application/x-ferrolensdb-sql-result";
+type MonacoEditor = Parameters<OnMount>[0];
+type MonacoInstance = Parameters<OnMount>[1];
 
 interface SqlEditorTabProps {
   tab: EditorTab;
-}
-
-/** Extracts the base connection ID by stripping any `::database` scope suffix. */
-function getBaseConnId(connectionId: string): string {
-  const idx = connectionId.indexOf("::");
-  return idx === -1 ? connectionId : connectionId.slice(0, idx);
-}
-
-/** Extracts the scoped database name after the `::` delimiter, if present. */
-function getScopedDb(connectionId: string): string | null {
-  const idx = connectionId.indexOf("::");
-  return idx === -1 ? null : connectionId.slice(idx + 2) || null;
-}
-
-/** Performs lightweight SQL formatting by breaking major clauses onto separate lines. */
-function formatSql(input: string): string {
-  if (!input.trim()) return input;
-  let formatted = input.replace(/\s+/g, " ").trim();
-  const majorClauses = [
-    "SELECT",
-    "FROM",
-    "WHERE",
-    "INNER JOIN",
-    "LEFT JOIN",
-    "RIGHT JOIN",
-    "FULL OUTER JOIN",
-    "CROSS JOIN",
-    "JOIN",
-    "GROUP BY",
-    "HAVING",
-    "ORDER BY",
-    "LIMIT",
-    "OFFSET",
-    "UNION ALL",
-    "UNION",
-    "VALUES",
-    "SET",
-  ];
-  for (const clause of majorClauses) {
-    const regex = new RegExp(`\\b${clause}\\b`, "gi");
-    formatted = formatted.replace(regex, `\n${clause}`);
-  }
-  return formatted.replace(/^\n+/, "").trim() + "\n";
-}
-
-/** Splits a SQL script into individual trimmed non-empty statements separated by semicolons. */
-function splitStatements(sql: string): string[] {
-  return sql
-    .split(";")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-}
-
-/** Triggers a browser file download for the given text content and MIME type. */
-function downloadBlob(content: string, filename: string, mimeType: string) {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
 }
 
 /** Monaco-based SQL editor tab with schema-aware autocomplete, query execution, dockable results, and exports. */
@@ -161,8 +72,11 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
   const [executedSql, setExecutedSql] = useState<string>(
     tab.sqlExecutedSql ?? ""
   );
-  const [whereHighlightEnabled, setWhereHighlightEnabled] = useState<boolean>(true);
-  const [disabledWhereIds, setDisabledWhereIds] = useState<Set<string>>(new Set());
+  const [whereHighlightEnabled, setWhereHighlightEnabled] =
+    useState<boolean>(true);
+  const [disabledWhereIds, setDisabledWhereIds] = useState<Set<string>>(
+    new Set()
+  );
   const [scriptSummary, setScriptSummary] = useState<string | null>(
     tab.sqlScriptSummary ?? null
   );
@@ -174,9 +88,13 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
   const [resultDropPreview, setResultDropPreview] = useState<ResultDock | null>(
     null
   );
-  const [resultViewMode, setResultViewMode] = useState<"grid" | "record">("grid");
+  const [resultViewMode, setResultViewMode] = useState<"grid" | "record">(
+    "grid"
+  );
   const [selectedRows, setSelectedRows] = useState<Set<number>>(new Set());
-  const [selectionAnchorRow, setSelectionAnchorRow] = useState<number | null>(null);
+  const [selectionAnchorRow, setSelectionAnchorRow] = useState<number | null>(
+    null
+  );
   const [connMenuOpen, setConnMenuOpen] = useState(false);
   const [chooseDbModalOpen, setChooseDbModalOpen] = useState(false);
   const [excelModalOpen, setExcelModalOpen] = useState(false);
@@ -196,15 +114,16 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
   const activeSchemaRef = useRef<string | undefined>(tab.activeSchema);
   const connectionIdRef = useRef<string>(tab.connectionId);
   const tableMetaLocalCacheRef = useRef<Map<string, TableMetadata>>(new Map());
-  const tableMetaInFlightRef = useRef<Map<string, Promise<TableMetadata | null>>>(
-    new Map()
-  );
+  const tableMetaInFlightRef = useRef<
+    Map<string, Promise<TableMetadata | null>>
+  >(new Map());
   const isDraggingRef = useRef(false);
 
   const baseConnId = getBaseConnId(tab.connectionId);
   const activeConn = connections.find((c) => c.id === baseConnId) ?? null;
   const isConnected =
-    connectedIds.includes(tab.connectionId) || connectedIds.includes(baseConnId);
+    connectedIds.includes(tab.connectionId) ||
+    connectedIds.includes(baseConnId);
 
   const storeSchemaMeta =
     schemasMap[tab.connectionId] ?? schemasMap[baseConnId] ?? null;
@@ -254,7 +173,10 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
   useEffect(() => {
     if (!connMenuOpen) return;
     const onDocClick = (e: MouseEvent) => {
-      if (connMenuRef.current && !connMenuRef.current.contains(e.target as Node)) {
+      if (
+        connMenuRef.current &&
+        !connMenuRef.current.contains(e.target as Node)
+      ) {
         setConnMenuOpen(false);
       }
     };
@@ -312,7 +234,6 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
   const handleRefreshContextMetadata = async () => {
     setIsSwitchingContext(true);
     try {
-      // Clear cached table columns for this connection so fresh columns are fetched
       const prefix = `${tab.connectionId}::`;
       for (const k of Array.from(tableMetaLocalCacheRef.current.keys())) {
         if (k.startsWith(prefix)) {
@@ -355,7 +276,6 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     const position = editor.getPosition();
     if (!model || !position) return fullText.trim();
 
-    // Find statement surrounding cursor separated by ';'
     const offset = model.getOffsetAt(position);
     const before = fullText.slice(0, offset);
     const after = fullText.slice(offset);
@@ -401,7 +321,13 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     } finally {
       setIsExecuting(false);
     }
-  }, [getStatementToExecute, tab.id, tab.connectionId, tab.activeSchema, updateTab]);
+  }, [
+    getStatementToExecute,
+    tab.id,
+    tab.connectionId,
+    tab.activeSchema,
+    updateTab,
+  ]);
 
   /** Executes all semicolon-separated SQL statements sequentially and records a summary. */
   const executeScript = useCallback(async () => {
@@ -460,7 +386,6 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     }
   }, [sql, tab.id, tab.connectionId, tab.activeSchema, updateTab]);
 
-  // Keep latest executeStatement ref for Monaco keybinding
   const executeStatementRef = useRef(executeStatement);
   useEffect(() => {
     executeStatementRef.current = executeStatement;
@@ -545,17 +470,14 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
 
-    // Register Cmd/Ctrl + Enter to execute statement
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
       void executeStatementRef.current();
     });
 
-    // Register Cmd/Ctrl + S to save script
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
       void handleSaveRef.current();
     });
 
-    // Register Cmd/Ctrl + Shift + S to save script as
     editor.addCommand(
       monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyS,
       () => {
@@ -563,13 +485,11 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
       }
     );
 
-    // Register schema- and column-aware SQL completion provider scoped to this editor model
     completionDisposableRef.current?.dispose();
     completionDisposableRef.current =
       monaco.languages.registerCompletionItemProvider("sql", {
         triggerCharacters: ["."],
         provideCompletionItems: async (model: any, position: any) => {
-          // Only provide suggestions for this tab's own Monaco model
           if (model !== editor.getModel()) {
             return { suggestions: [] };
           }
@@ -684,7 +604,11 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     };
     const header = result.columns.map((c) => escapeCsv(c.name)).join(",");
     const lines = result.rows.map((row) => row.map(escapeCsv).join(","));
-    downloadBlob([header, ...lines].join("\n"), `${tab.title || "query"}.csv`, "text/csv;charset=utf-8;");
+    downloadBlob(
+      [header, ...lines].join("\n"),
+      `${tab.title || "query"}.csv`,
+      "text/csv;charset=utf-8;"
+    );
   };
 
   /** Exports the current query result set to a downloadable JSON file. */
@@ -707,7 +631,10 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
   /** Exports the current query result set to a downloadable HTML table file. */
   const handleExportHtml = () => {
     if (!result) return;
-    const baseTitle = (tab.title || "query").replace(/\.(sql|html|xlsx|csv|json)$/i, "");
+    const baseTitle = (tab.title || "query").replace(
+      /\.(sql|html|xlsx|csv|json)$/i,
+      ""
+    );
     exportToHtmlFile({
       fileName: baseTitle,
       title: baseTitle || "Query Results",
@@ -719,7 +646,6 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
   const isHorizontalDock = resultDock === "left" || resultDock === "right";
   const resultsFirst = resultDock === "top" || resultDock === "left";
 
-  // Split resize handlers (works for both horizontal & vertical docks)
   /** Begins dragging the split divider to resize the editor and results panes. */
   const handleDividerMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -749,12 +675,10 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     window.addEventListener("mouseup", onMouseUp);
   };
 
-  /** Checks whether a drag event represents dragging the SQL results panel for redocking. */
   const isResultDrag = (e: React.DragEvent) =>
     isDraggingResult ||
     Array.from(e.dataTransfer.types).includes(RESULT_DRAG_MIME);
 
-  /** Updates the drop-zone dock preview based on cursor proximity to container edges. */
   const handleContainerDragOver = (e: React.DragEvent) => {
     if (!isResultDrag(e)) return;
     e.preventDefault();
@@ -777,7 +701,6 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     }
   };
 
-  /** Clears the results dock preview when the dragged panel leaves the container. */
   const handleContainerDragLeave = (e: React.DragEvent) => {
     if (!isResultDrag(e)) return;
     if (!containerRef.current?.contains(e.relatedTarget as Node)) {
@@ -785,7 +708,6 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     }
   };
 
-  /** Commits the previewed dock position when the dragged results panel is dropped. */
   const handleContainerDrop = (e: React.DragEvent) => {
     if (!isResultDrag(e)) return;
     e.preventDefault();
@@ -796,97 +718,6 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     setResultDropPreview(null);
     setIsDraggingResult(false);
   };
-
-  const editorPane = (
-    <div
-      className={`flex min-h-0 min-w-0 ${
-        isHorizontalDock
-          ? "h-full"
-          : "w-full"
-      }`}
-      style={
-        isHorizontalDock
-          ? { width: `${editorSizePct}%`, flexShrink: 0 }
-          : { height: `${editorSizePct}%`, flexShrink: 0 }
-      }
-    >
-      {/* Left Vertical Editor Toolbar (DBeaver style) */}
-      <div className="flex flex-col items-center gap-1 w-9 py-2 bg-[#2b2d30] border-r border-[#393b40] shrink-0">
-        <button
-          type="button"
-          onClick={() => void executeStatement()}
-          disabled={isExecuting}
-          title="Execute SQL Statement (Cmd/Ctrl+Enter)"
-          className="flex items-center justify-center w-7 h-7 rounded hover:bg-[#393b40] text-[#59a869] disabled:opacity-40 transition-colors"
-        >
-          {isExecuting ? (
-            <Loader2 className="w-4 h-4 animate-spin text-[#3574f0]" />
-          ) : (
-            <Play className="w-4 h-4 fill-current" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => void executeScript()}
-          disabled={isExecuting}
-          title="Execute SQL Script (all statements)"
-          className="flex items-center justify-center w-7 h-7 rounded hover:bg-[#393b40] text-[#3574f0] disabled:opacity-40 transition-colors"
-        >
-          <FileCode2 className="w-4 h-4" />
-        </button>
-
-        <div className="w-5 h-px bg-[#393b40] my-1" />
-
-        <button
-          type="button"
-          onClick={handleFormat}
-          title="Format SQL"
-          className="flex items-center justify-center w-7 h-7 rounded hover:bg-[#393b40] text-[#bcbec4] hover:text-[#dfe1e5] transition-colors"
-        >
-          <AlignLeft className="w-4 h-4" />
-        </button>
-
-        <button
-          type="button"
-          onClick={handleClear}
-          title="Clear Editor"
-          className="flex items-center justify-center w-7 h-7 rounded hover:bg-[#393b40] text-[#bcbec4] hover:text-[#f75464] transition-colors"
-        >
-          <Trash2 className="w-4 h-4" />
-        </button>
-      </div>
-
-      {/* Monaco SQL Editor */}
-      <div className="flex-1 min-w-0 h-full bg-[#1e1f22]">
-        <Editor
-          height="100%"
-          defaultLanguage="sql"
-          theme={monacoTheme}
-          value={sql}
-          onChange={(val) => {
-            const nextVal = val ?? "";
-            setSql(nextVal);
-            updateTab?.(tab.id, { sqlContent: nextVal, dirty: true });
-          }}
-          onMount={handleEditorMount}
-          options={{
-            minimap: { enabled: false },
-            fontSize: 13,
-            fontFamily:
-              "JetBrains Mono, Menlo, Monaco, Consolas, 'Courier New', monospace",
-            lineNumbers: "on",
-            scrollBeyondLastLine: false,
-            automaticLayout: true,
-            tabSize: 2,
-            wordWrap: "off",
-            renderLineHighlight: "line",
-            padding: { top: 8, bottom: 8 },
-          }}
-        />
-      </div>
-    </div>
-  );
 
   /** Updates selected result rows, supporting Shift range and Cmd/Ctrl multi-select. */
   const handleResultRowClick = useCallback(
@@ -957,7 +788,6 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     return map;
   }, [activeWhereConditions]);
 
-  /** Toggles highlighting for a specific parsed WHERE condition ID. */
   const toggleWhereConditionId = useCallback((id: string) => {
     setDisabledWhereIds((prev) => {
       const next = new Set(prev);
@@ -967,563 +797,61 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
     });
   }, []);
 
-  const resultsPane = (
-    <div
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (!result || result.columns.length === 0) return;
-        if (e.key === "Tab") {
-          e.preventDefault();
-          setResultViewMode((m) => (m === "record" ? "grid" : "record"));
-          return;
-        }
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a" && resultViewMode === "grid") {
-          e.preventDefault();
-          setSelectedRows(new Set(Array.from({ length: result.rows.length }, (_, i) => i)));
-        }
+  const editorPane = (
+    <SqlEditorPane
+      isHorizontalDock={isHorizontalDock}
+      editorSizePct={editorSizePct}
+      isExecuting={isExecuting}
+      monacoTheme={monacoTheme}
+      sql={sql}
+      onExecuteStatement={() => void executeStatement()}
+      onExecuteScript={() => void executeScript()}
+      onFormat={handleFormat}
+      onClear={handleClear}
+      onChangeSql={(nextVal) => {
+        setSql(nextVal);
+        updateTab?.(tab.id, { sqlContent: nextVal, dirty: true });
       }}
-      className="flex flex-col flex-1 min-h-0 min-w-0 bg-[#1e1f22] outline-none"
-    >
-      {/* Results Toolbar (draggable to dock Left/Right/Top/Bottom) */}
-      <div
-        draggable
-        onDragStart={(e) => {
-          e.stopPropagation();
-          e.dataTransfer.setData(RESULT_DRAG_MIME, tab.id);
-          e.dataTransfer.effectAllowed = "move";
-          setIsDraggingResult(true);
-        }}
-        onDragEnd={() => {
-          setIsDraggingResult(false);
-          setResultDropPreview(null);
-        }}
-        title="Drag to dock Results panel Left, Right, Top, or Bottom"
-        className="flex items-center justify-between px-2.5 py-1.5 bg-[#2b2d30] border-b border-[#393b40] text-xs shrink-0 cursor-grab active:cursor-grabbing"
-      >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="flex items-center gap-1 font-medium text-[#dfe1e5] shrink-0">
-            <GripVertical className="w-3.5 h-3.5 text-[#6f737a]" />
-            Results
-          </span>
-          {result && (
-            <>
-              <span className="flex items-center gap-1 text-[#9da0a8] shrink-0">
-                <Rows3 className="w-3.5 h-3.5 text-[#3574f0]" />
-                {result.columns.length > 0
-                  ? `${result.rowCount} row${result.rowCount === 1 ? "" : "s"}`
-                  : `${result.affectedRows ?? 0} affected`}
-              </span>
-              <span className="flex items-center gap-1 text-[#9da0a8] shrink-0">
-                <Clock className="w-3.5 h-3.5 text-[#59a869]" />
-                {result.durationMs} ms
-              </span>
-              {sortedSelectedRows.length > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-[#3574f0]/20 text-[#6cb6ff] text-[11px] font-medium shrink-0">
-                  {sortedSelectedRows.length} selected
-                </span>
-              )}
-            </>
-          )}
-          {scriptSummary && (
-            <span className="flex items-center gap-1 text-[#59a869] truncate">
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{scriptSummary}</span>
-            </span>
-          )}
-        </div>
+      onMount={handleEditorMount}
+    />
+  );
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          {/* WHERE Condition Highlight Toggle */}
-          {result && result.columns.length > 0 && whereConditions.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setWhereHighlightEnabled((v) => !v)}
-              title={
-                whereHighlightEnabled
-                  ? "Disable WHERE condition cell highlighting"
-                  : "Enable WHERE condition cell highlighting"
-              }
-              className={`flex items-center gap-1 px-2 py-1 rounded border text-[11px] transition-colors cursor-pointer ${
-                whereHighlightEnabled
-                  ? "bg-amber-500/15 border-amber-500/45 text-amber-300 hover:bg-amber-500/25"
-                  : "bg-[#1e1f22] border-[#393b40] text-[#9da0a8] hover:text-[#dfe1e5]"
-              }`}
-            >
-              <Highlighter className="w-3 h-3" />
-              <span>WHERE ({whereConditions.length})</span>
-            </button>
-          )}
-
-          {/* Grid / Column Record View Toggle */}
-          {result && result.columns.length > 0 && (
-            <div className="flex items-center rounded bg-[#1e1f22] border border-[#393b40] p-0.5">
-              <button
-                type="button"
-                onClick={() => setResultViewMode("grid")}
-                title="Grid view (Tab)"
-                className={`p-1 rounded transition-colors cursor-pointer ${
-                  resultViewMode === "grid"
-                    ? "bg-[#3574f0] text-white"
-                    : "text-[#9da0a8] hover:text-[#dfe1e5]"
-                }`}
-              >
-                <Grid className="w-3 h-3" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setResultViewMode("record")}
-                title="Column / Record view (Tab)"
-                className={`p-1 rounded transition-colors cursor-pointer ${
-                  resultViewMode === "record"
-                    ? "bg-[#3574f0] text-white"
-                    : "text-[#9da0a8] hover:text-[#dfe1e5]"
-                }`}
-              >
-                <TableProperties className="w-3 h-3" />
-              </button>
-            </div>
-          )}
-
-          {/* Quick Dock Layout Toggle */}
-          <div className="flex items-center rounded bg-[#1e1f22] border border-[#393b40] p-0.5">
-            <button
-              type="button"
-              onClick={() => setResultDock("bottom")}
-              title="Split Vertically (Results on Bottom)"
-              className={`p-1 rounded transition-colors ${
-                !isHorizontalDock
-                  ? "bg-[#3574f0] text-white"
-                  : "text-[#9da0a8] hover:text-[#dfe1e5]"
-              }`}
-            >
-              <Rows2 className="w-3 h-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setResultDock("right")}
-              title="Split Horizontally (Results on Right)"
-              className={`p-1 rounded transition-colors ${
-                isHorizontalDock
-                  ? "bg-[#3574f0] text-white"
-                  : "text-[#9da0a8] hover:text-[#dfe1e5]"
-              }`}
-            >
-              <Columns2 className="w-3 h-3" />
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            disabled={!result || result.columns.length === 0}
-            className="flex items-center gap-1 px-2 py-1 rounded bg-[#1e1f22] border border-[#393b40] text-[#dfe1e5] hover:border-[#3574f0] disabled:opacity-40 transition-colors"
-            title="Export results to CSV"
-          >
-            <Download className="w-3.5 h-3.5" />
-            CSV
-          </button>
-          <button
-            type="button"
-            onClick={handleExportJson}
-            disabled={!result || result.columns.length === 0}
-            className="flex items-center gap-1 px-2 py-1 rounded bg-[#1e1f22] border border-[#393b40] text-[#dfe1e5] hover:border-[#3574f0] disabled:opacity-40 transition-colors"
-            title="Export results to JSON"
-          >
-            <FileJson className="w-3.5 h-3.5" />
-            JSON
-          </button>
-          <button
-            type="button"
-            onClick={handleExportHtml}
-            disabled={!result || result.columns.length === 0}
-            className="flex items-center gap-1 px-2 py-1 rounded bg-[#1e1f22] border border-[#393b40] text-[#dfe1e5] hover:border-[#3574f0] disabled:opacity-40 transition-colors"
-            title="Export results to HTML"
-          >
-            <FileCode className="w-3.5 h-3.5 text-sky-400" />
-            HTML
-          </button>
-          <button
-            type="button"
-            onClick={() => setChartModalOpen(true)}
-            disabled={!result || result.columns.length === 0}
-            className="flex items-center gap-1 px-2 py-1 rounded bg-[#1e1f22] border border-[#393b40] text-[#dfe1e5] hover:border-sky-400 disabled:opacity-40 transition-colors"
-            title="Visualize results with Pivot & Auto Charts"
-          >
-            <BarChart3 className="w-3.5 h-3.5 text-sky-400" />
-            Chart
-          </button>
-          <button
-            type="button"
-            onClick={() => setExcelModalOpen(true)}
-            disabled={!result || result.columns.length === 0}
-            className="flex items-center gap-1 px-2 py-1 rounded bg-[#1e1f22] border border-[#393b40] text-[#dfe1e5] hover:border-emerald-400 disabled:opacity-40 transition-colors"
-            title="Export results to Excel (.xlsx) with custom highlight rules"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
-            Excel
-          </button>
-        </div>
-      </div>
-
-      {/* WHERE Condition Color Legend Bar */}
-      {result &&
-        result.columns.length > 0 &&
-        whereConditions.length > 0 &&
-        whereHighlightEnabled && (
-          <div
-            data-testid="where-highlight-legend"
-            className="flex items-center flex-wrap gap-1.5 px-2.5 py-1 bg-[#25272b] border-b border-[#393b40] text-[11px] shrink-0"
-          >
-            <span className="text-[#858585] font-medium mr-0.5 select-none">
-              WHERE:
-            </span>
-            {whereConditions.map((cond) => {
-              const isDisabled = disabledWhereIds.has(cond.id);
-              return (
-                <button
-                  key={cond.id}
-                  type="button"
-                  onClick={() => toggleWhereConditionId(cond.id)}
-                  title={
-                    isDisabled
-                      ? `Click to enable highlight for: ${cond.raw}`
-                      : `Click to hide highlight for: ${cond.raw}`
-                  }
-                  style={
-                    isDisabled
-                      ? undefined
-                      : {
-                          backgroundColor: cond.color.badgeBg,
-                          borderColor: cond.color.badgeBorder,
-                          color: cond.color.badgeText,
-                        }
-                  }
-                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border font-mono text-[11px] transition-opacity cursor-pointer ${
-                    isDisabled
-                      ? "bg-[#1e1f22] border-[#393b40] text-[#6f737a] opacity-50 line-through"
-                      : "hover:opacity-90"
-                  }`}
-                >
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{
-                      backgroundColor: isDisabled ? "#6f737a" : cond.color.dot,
-                    }}
-                  />
-                  <span className="max-w-[240px] truncate">{cond.raw}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-      {/* Error Banner */}
-      {error && (
-        <div className="flex items-start justify-between gap-2 px-3 py-2 bg-[#402529] border-b border-[#f75464]/50 text-[#f75464] text-xs select-text shrink-0">
-          <div className="flex items-start gap-2 min-w-0">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <pre className="whitespace-pre-wrap font-mono break-words">{error}</pre>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setError(null);
-              updateTab?.(tab.id, { sqlError: null });
-            }}
-            className="p-0.5 rounded hover:bg-[#f75464]/20 shrink-0"
-            aria-label="Dismiss error"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
-      {/* Result Table / Empty State */}
-      <div className="flex-1 overflow-auto select-text">
-        {isExecuting ? (
-          <div className="flex items-center justify-center h-full gap-2 text-xs text-[#9da0a8]">
-            <Loader2 className="w-4 h-4 animate-spin text-[#3574f0]" />
-            Executing query...
-          </div>
-        ) : !result ? (
-          <div className="flex flex-col items-center justify-center h-full text-xs text-[#6f737a] gap-1">
-            <span>No results yet.</span>
-            <span>
-              Press{" "}
-              <kbd className="px-1.5 py-0.5 rounded bg-[#2b2d30] border border-[#393b40] text-[#dfe1e5] font-mono text-[11px]">
-                Cmd/Ctrl + Enter
-              </kbd>{" "}
-              or click Play to execute.
-            </span>
-          </div>
-        ) : result.columns.length === 0 ? (
-          <div className="flex items-center gap-2 p-4 text-xs text-[#59a869]">
-            <CheckCircle2 className="w-4 h-4" />
-            <span>
-              Query executed successfully. Affected rows:{" "}
-              <strong>{result.affectedRows ?? 0}</strong> ({result.durationMs} ms)
-            </span>
-          </div>
-        ) : resultViewMode === "record" ? (
-          <div className="p-3 select-none">
-            <div className="flex items-center justify-between mb-2 text-xs text-[#9da0a8]">
-              <div className="flex items-center gap-2">
-                <span className="text-[#dfe1e5] font-medium">
-                  {recordRowIndices.length > 1
-                    ? `Viewing ${recordRowIndices.length} selected rows by column`
-                    : `Record ${(recordRowIndices[0] ?? 0) + 1} of ${result.rows.length}`}
-                </span>
-                <span className="text-[11px] text-[#6f737a]">
-                  (Press{" "}
-                  <kbd className="px-1 py-0.5 rounded bg-[#2b2d30] border border-[#393b40] text-[#b5bac1] font-mono text-[10px]">
-                    Tab
-                  </kbd>{" "}
-                  to return to Grid)
-                </span>
-              </div>
-              {recordRowIndices.length <= 1 && result.rows.length > 1 && (
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    disabled={(recordRowIndices[0] ?? 0) <= 0}
-                    onClick={() => {
-                      const prevRow = Math.max(0, (recordRowIndices[0] ?? 0) - 1);
-                      setSelectedRows(new Set([prevRow]));
-                      setSelectionAnchorRow(prevRow);
-                    }}
-                    className="px-2 py-0.5 rounded bg-[#2b2d30] border border-[#393b40] disabled:opacity-40 cursor-pointer"
-                  >
-                    Prev
-                  </button>
-                  <button
-                    type="button"
-                    disabled={(recordRowIndices[0] ?? 0) >= result.rows.length - 1}
-                    onClick={() => {
-                      const nextRow = Math.min(result.rows.length - 1, (recordRowIndices[0] ?? 0) + 1);
-                      setSelectedRows(new Set([nextRow]));
-                      setSelectionAnchorRow(nextRow);
-                    }}
-                    className="px-2 py-0.5 rounded bg-[#2b2d30] border border-[#393b40] disabled:opacity-40 cursor-pointer"
-                  >
-                    Next
-                  </button>
-                </div>
-              )}
-            </div>
-            <div className="overflow-auto border border-[#393b40] rounded">
-              <table className="w-full border-collapse text-xs font-mono">
-                <thead className="sticky top-0 z-10 bg-[#2b2d30] text-[#b5bac1]">
-                  <tr>
-                    <th className="px-3 py-1.5 text-left border-b border-r border-[#393b40] w-56 min-w-[180px] sticky left-0 bg-[#2b2d30] z-20">
-                      Column
-                    </th>
-                    {recordRowIndices.map((rIdx) => (
-                      <th
-                        key={rIdx}
-                        className="px-3 py-1.5 text-left border-b border-r border-[#393b40] min-w-[180px]"
-                      >
-                        Row #{rIdx + 1}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.columns.map((col, colIdx) => (
-                    <tr
-                      key={`${col.name}-${colIdx}`}
-                      className="border-b border-[#393b40]/70 hover:bg-[#2b2d30]/40"
-                    >
-                      <td className="px-3 py-1.5 bg-[#25272a] border-r border-[#393b40] sticky left-0 z-10">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[#dfe1e5] font-semibold">{col.name}</span>
-                          {col.dataType && (
-                            <span className="text-[10px] font-normal text-[#6f737a]">
-                              {col.dataType}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      {recordRowIndices.map((rIdx) => {
-                        const cell = result.rows[rIdx]?.[colIdx];
-                        const isNull = cell === null || cell === undefined;
-                        const matchedConds = getMatchingWhereConditions(
-                          col.name,
-                          cell,
-                          activeWhereConditions
-                        );
-                        const primaryMatch = matchedConds[0];
-                        return (
-                          <td
-                            key={rIdx}
-                            data-where-highlight={
-                              matchedConds.length > 0
-                                ? matchedConds.map((c) => c.id).join(",")
-                                : undefined
-                            }
-                            style={
-                              primaryMatch
-                                ? {
-                                    backgroundColor: primaryMatch.color.cellBg,
-                                    boxShadow: `inset 3px 0 0 ${primaryMatch.color.cellBorder}`,
-                                  }
-                                : undefined
-                            }
-                            title={
-                              matchedConds.length > 0
-                                ? `${isNull ? "NULL" : String(cell)} — WHERE: ${matchedConds
-                                    .map((c) => c.raw)
-                                    .join(" & ")}`
-                                : isNull
-                                ? "NULL"
-                                : String(cell)
-                            }
-                            className="px-3 py-1.5 border-r border-[#393b40]/70 select-text whitespace-pre-wrap break-all"
-                          >
-                            {isNull ? (
-                              <span className="italic text-[#6f737a] bg-[#2b2d30] px-1 py-0.5 rounded text-[11px]">
-                                [NULL]
-                              </span>
-                            ) : typeof cell === "boolean" ? (
-                              <span className="text-[#cf8e6d]">{String(cell)}</span>
-                            ) : typeof cell === "number" ? (
-                              <span className="text-[#2aacb8]">{cell}</span>
-                            ) : (
-                              <span className="text-[#dfe1e5]">{String(cell)}</span>
-                            )}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        ) : (
-          <table className="w-full border-collapse text-xs font-mono">
-            <thead className="sticky top-0 z-10 bg-[#2b2d30]">
-              <tr>
-                <th className="w-10 px-2 py-1.5 text-right text-[#6f737a] font-normal border-b border-r border-[#393b40] select-none">
-                  #
-                </th>
-                {result.columns.map((col, idx) => {
-                  const colConds = columnWhereMap.get(col.name.toLowerCase());
-                  return (
-                    <th
-                      key={`${col.name}-${idx}`}
-                      className="px-2.5 py-1.5 text-left font-semibold text-[#dfe1e5] border-b border-r border-[#393b40] whitespace-nowrap"
-                      title={
-                        colConds && colConds.length > 0
-                          ? `${col.dataType ? `${col.dataType} — ` : ""}WHERE: ${colConds
-                              .map((c) => c.raw)
-                              .join(", ")}`
-                          : col.dataType
-                      }
-                    >
-                      <div className="flex items-center gap-1.5">
-                        {colConds && colConds.length > 0 && (
-                          <span className="inline-flex items-center gap-0.5 shrink-0">
-                            {colConds.map((c) => (
-                              <span
-                                key={c.id}
-                                className="w-2 h-2 rounded-full"
-                                style={{ backgroundColor: c.color.dot }}
-                              />
-                            ))}
-                          </span>
-                        )}
-                        <span>{col.name}</span>
-                        {col.dataType && (
-                          <span className="text-[10px] font-normal text-[#6f737a]">
-                            {col.dataType}
-                          </span>
-                        )}
-                      </div>
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-            <tbody>
-              {result.rows.map((row, rowIdx) => {
-                const isRowSelected = selectedRows.has(rowIdx);
-                return (
-                  <tr
-                    key={rowIdx}
-                    onClick={(e) => handleResultRowClick(rowIdx, e)}
-                    className={`transition-colors cursor-default select-none ${
-                      isRowSelected
-                        ? "bg-[#3574f0]/25 hover:bg-[#3574f0]/30"
-                        : "odd:bg-[#1e1f22] even:bg-[#232529] hover:bg-[#2e436e]/40"
-                    }`}
-                  >
-                    <td
-                      className={`px-2 py-1 text-right border-b border-r border-[#393b40]/70 select-none cursor-pointer ${
-                        isRowSelected
-                          ? "bg-[#3574f0]/35 text-[#dfe1e5] font-semibold"
-                          : "text-[#6f737a]"
-                      }`}
-                    >
-                      {rowIdx + 1}
-                    </td>
-                    {result.columns.map((col, colIdx) => {
-                      const cell = row[colIdx];
-                      const isNull = cell === null || cell === undefined;
-                      const matchedConds = getMatchingWhereConditions(
-                        col.name,
-                        cell,
-                        activeWhereConditions
-                      );
-                      const primaryMatch = matchedConds[0];
-                      return (
-                        <td
-                          key={`${rowIdx}-${col.name}-${colIdx}`}
-                          data-where-highlight={
-                            matchedConds.length > 0
-                              ? matchedConds.map((c) => c.id).join(",")
-                              : undefined
-                          }
-                          style={
-                            primaryMatch
-                              ? {
-                                  backgroundColor: primaryMatch.color.cellBg,
-                                  boxShadow: `inset 3px 0 0 ${primaryMatch.color.cellBorder}`,
-                                }
-                              : undefined
-                          }
-                          className="px-2.5 py-1 border-b border-r border-[#393b40]/70 whitespace-nowrap max-w-[360px] truncate"
-                          title={
-                            matchedConds.length > 0
-                              ? `${isNull ? "NULL" : String(cell)} — WHERE: ${matchedConds
-                                  .map((c) => c.raw)
-                                  .join(" & ")}`
-                              : isNull
-                              ? "NULL"
-                              : String(cell)
-                          }
-                        >
-                          {isNull ? (
-                            <span className="italic text-[#6f737a] bg-[#2b2d30] px-1 py-0.5 rounded text-[11px]">
-                              [NULL]
-                            </span>
-                          ) : typeof cell === "boolean" ? (
-                            <span className="text-[#cf8e6d]">{String(cell)}</span>
-                          ) : typeof cell === "number" ? (
-                            <span className="text-[#2aacb8]">{cell}</span>
-                          ) : (
-                            <span className="text-[#dfe1e5]">{String(cell)}</span>
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </div>
+  const resultsPane = (
+    <SqlResultsPane
+      tabId={tab.id}
+      result={result}
+      scriptSummary={scriptSummary}
+      error={error}
+      isExecuting={isExecuting}
+      isHorizontalDock={isHorizontalDock}
+      resultViewMode={resultViewMode}
+      setResultViewMode={setResultViewMode}
+      setResultDock={setResultDock}
+      setIsDraggingResult={setIsDraggingResult}
+      setResultDropPreview={setResultDropPreview}
+      selectedRows={selectedRows}
+      setSelectedRows={setSelectedRows}
+      setSelectionAnchorRow={setSelectionAnchorRow}
+      sortedSelectedRows={sortedSelectedRows}
+      recordRowIndices={recordRowIndices}
+      whereConditions={whereConditions}
+      activeWhereConditions={activeWhereConditions}
+      columnWhereMap={columnWhereMap}
+      whereHighlightEnabled={whereHighlightEnabled}
+      setWhereHighlightEnabled={setWhereHighlightEnabled}
+      disabledWhereIds={disabledWhereIds}
+      onToggleWhereConditionId={toggleWhereConditionId}
+      onResultRowClick={handleResultRowClick}
+      onDismissError={() => {
+        setError(null);
+        updateTab?.(tab.id, { sqlError: null });
+      }}
+      onExportCsv={handleExportCsv}
+      onExportJson={handleExportJson}
+      onExportHtml={handleExportHtml}
+      onOpenChartModal={() => setChartModalOpen(true)}
+      onOpenExcelModal={() => setExcelModalOpen(true)}
+    />
   );
 
   const dockOverlayStyle: Record<ResultDock, string> = {
@@ -1555,220 +883,31 @@ export const SqlEditorTab: React.FC<SqlEditorTabProps> = ({ tab }) => {
       }}
       className="flex flex-col h-full w-full bg-[#1e1f22] text-[#dfe1e5] select-none overflow-hidden"
     >
-      {/* DBeaver-style SQL Context Bar: Active Connection (Host) & Database/Schema */}
-      <div className="flex items-center justify-between gap-2 px-2.5 h-8 bg-[#2b2d30] border-b border-[#393b40] text-xs shrink-0 min-w-0">
-        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          {/* Connection / DB Host Selector */}
-          <div className="relative min-w-0 shrink" ref={connMenuRef}>
-            <button
-              type="button"
-              onClick={() => setConnMenuOpen((v) => !v)}
-              title={
-                activeConn
-                  ? `Connection: ${activeConn.name}${hostLabel ? ` (${hostLabel})` : ""} — click to switch`
-                  : "Select Connection"
-              }
-              className="flex items-center gap-1.5 px-2 py-1 rounded bg-[#1e1f22] hover:bg-[#35373b] border border-[#393b40] text-[#dfe1e5] transition-colors max-w-[240px] min-w-0 whitespace-nowrap"
-            >
-              <span
-                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                  isConnected ? "bg-emerald-400" : "bg-[#6f737a]"
-                }`}
-              />
-              <Server className="w-3.5 h-3.5 text-[#3794ff] shrink-0" />
-              <span className="font-medium truncate">
-                {activeConn?.name ?? tab.connectionId}
-              </span>
-              {hostLabel && (
-                <span className="text-[11px] text-[#858585] truncate hidden sm:inline">
-                  ({hostLabel})
-                </span>
-              )}
-              <ChevronDown className="w-3 h-3 text-[#9da0a8] shrink-0" />
-            </button>
-
-            {connMenuOpen && (
-              <div className="absolute left-0 top-full mt-1 w-72 max-h-72 overflow-y-auto bg-[#252526] border border-[#454545] rounded shadow-xl py-1 z-50">
-                <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-[#858585] border-b border-[#3c3c3c]">
-                  Switch SQL Script Connection
-                </div>
-                {connections.length === 0 ? (
-                  <div className="px-3 py-2 text-[#858585]">
-                    No connections configured
-                  </div>
-                ) : (
-                  connections.map((c) => {
-                    const isSelected = c.id === baseConnId;
-                    const cConnected = connectedIds.includes(c.id);
-                    const cHost = c.host
-                      ? `${c.host}${c.port ? `:${c.port}` : ""}`
-                      : c.database;
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => void handleSelectConnection(c.id)}
-                        className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 text-left transition-colors ${
-                          isSelected
-                            ? "bg-[#094771] text-white"
-                            : "hover:bg-[#2a2d2e] text-[#d4d4d4]"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                              cConnected ? "bg-emerald-400" : "bg-[#6f737a]"
-                            }`}
-                          />
-                          <div className="min-w-0">
-                            <div className="font-medium truncate">{c.name}</div>
-                            {cHost && (
-                              <div className="text-[10px] text-[#9da0a8] truncate">
-                                {cHost}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                        <span className="text-[10px] uppercase text-[#858585] shrink-0">
-                          {c.engine}
-                        </span>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Database / Schema Selector (DBeaver style: schema@database) */}
-          <button
-            type="button"
-            onClick={() => setChooseDbModalOpen(true)}
-            title="Choose Database/Schema for this SQL script and autocomplete"
-            className="flex items-center gap-1.5 px-2 py-1 rounded bg-[#1e1f22] hover:bg-[#35373b] border border-[#393b40] text-[#dfe1e5] transition-colors max-w-[220px] min-w-0 shrink whitespace-nowrap"
-          >
-            {effectiveSchema ? (
-              <Layers className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            ) : (
-              <Database className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-            )}
-            <span className="font-mono text-[11px] truncate">
-              {dbSchemaLabel}
-            </span>
-            <ChevronDown className="w-3 h-3 text-[#9da0a8] shrink-0" />
-          </button>
-
-          {/* Refresh Metadata for Autocomplete */}
-          <button
-            type="button"
-            onClick={() => void handleRefreshContextMetadata()}
-            disabled={isSwitchingContext}
-            title="Refresh tables & columns for autocomplete"
-            className="p-1 rounded hover:bg-[#393b40] text-[#9da0a8] hover:text-[#dfe1e5] disabled:opacity-40 transition-colors"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${isSwitchingContext ? "animate-spin" : ""}`}
-            />
-          </button>
-
-          <div className="w-px h-4 bg-[#393b40] mx-0.5 shrink-0" />
-
-          {/* Script File Actions: Open, Save, Save As, Bookmark */}
-          <button
-            type="button"
-            onClick={() => void openSqlFileFromDisk?.(tab.connectionId)}
-            title="Open SQL File (Cmd/Ctrl+O)"
-            className="flex items-center gap-1 px-1.5 py-1 rounded hover:bg-[#393b40] text-[#bcbec4] hover:text-[#dfe1e5] transition-colors shrink-0 whitespace-nowrap"
-          >
-            <FolderOpen className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="hidden xl:inline">Open</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleSave()}
-            disabled={isSaving}
-            title={
-              tab.filePath
-                ? `Save Script (Cmd/Ctrl+S)\n${tab.filePath}`
-                : "Save Script (Cmd/Ctrl+S)"
-            }
-            className={`flex items-center gap-1 px-1.5 py-1 rounded transition-colors shrink-0 whitespace-nowrap disabled:opacity-40 ${
-              tab.dirty
-                ? "bg-[#3574f0]/20 text-[#6cb6ff] hover:bg-[#3574f0]/30"
-                : "hover:bg-[#393b40] text-[#bcbec4] hover:text-[#dfe1e5]"
-            }`}
-          >
-            <Save className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden xl:inline">Save</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleSaveAs()}
-            disabled={isSaving}
-            title="Save Script As... (Cmd/Ctrl+Shift+S)"
-            className="flex items-center gap-1 px-1.5 py-1 rounded hover:bg-[#393b40] text-[#bcbec4] hover:text-[#dfe1e5] disabled:opacity-40 transition-colors shrink-0 whitespace-nowrap"
-          >
-            <SaveAll className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden 2xl:inline">Save As</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleToggleBookmark()}
-            title={
-              existingBookmark
-                ? "Bookmarked in Scripts folder (click to remove)"
-                : "Bookmark script to Scripts folder in database tree"
-            }
-            className={`flex items-center gap-1 px-1.5 py-1 rounded transition-colors shrink-0 whitespace-nowrap ${
-              existingBookmark
-                ? "bg-amber-500/20 text-amber-300 hover:bg-amber-500/30"
-                : "hover:bg-[#393b40] text-[#bcbec4] hover:text-[#dfe1e5]"
-            }`}
-          >
-            {existingBookmark ? (
-              <BookmarkCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            ) : (
-              <Bookmark className="w-3.5 h-3.5 shrink-0" />
-            )}
-            <span className="hidden 2xl:inline">
-              {existingBookmark ? "Bookmarked" : "Bookmark"}
-            </span>
-          </button>
-        </div>
-
-        {/* Right side: Tmp indicator, Engine & Schema summary hint */}
-        <div className="hidden md:flex items-center gap-2 text-[11px] text-[#858585] shrink-0">
-          {tab.isTempFile && (
-            <span
-              title={tab.filePath ? `Temporary file: ${tab.filePath}` : "Temporary script file"}
-              className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px]"
-            >
-              tmp
-            </span>
-          )}
-          {effectiveMeta && (
-            <span>
-              {(() => {
-                const activeGroup = effectiveMeta.schemas?.find(
-                  (s) => s.name === effectiveSchema
-                );
-                const tCount = activeGroup
-                  ? activeGroup.tables.length
-                  : effectiveMeta.tables.length;
-                return `${tCount} table${tCount === 1 ? "" : "s"} indexed`;
-              })()}
-            </span>
-          )}
-          {activeConn?.engine && (
-            <span className="px-1.5 py-0.5 rounded bg-[#1e1f22] border border-[#393b40] uppercase text-[10px] text-[#9da0a8]">
-              {activeConn.engine}
-            </span>
-          )}
-        </div>
-      </div>
+      <SqlContextBar
+        tab={tab}
+        connections={connections}
+        connectedIds={connectedIds}
+        baseConnId={baseConnId}
+        activeConn={activeConn}
+        isConnected={isConnected}
+        hostLabel={hostLabel}
+        dbSchemaLabel={dbSchemaLabel}
+        effectiveMeta={effectiveMeta}
+        effectiveSchema={effectiveSchema}
+        connMenuOpen={connMenuOpen}
+        setConnMenuOpen={setConnMenuOpen}
+        connMenuRef={connMenuRef}
+        isSwitchingContext={isSwitchingContext}
+        isSaving={isSaving}
+        existingBookmark={existingBookmark}
+        onSelectConnection={(id) => void handleSelectConnection(id)}
+        onOpenChooseDbModal={() => setChooseDbModalOpen(true)}
+        onRefreshMetadata={() => void handleRefreshContextMetadata()}
+        onOpenFile={() => void openSqlFileFromDisk?.(tab.connectionId)}
+        onSave={() => void handleSave()}
+        onSaveAs={() => void handleSaveAs()}
+        onToggleBookmark={() => void handleToggleBookmark()}
+      />
 
       {/* Editor + Results Split Area */}
       <div

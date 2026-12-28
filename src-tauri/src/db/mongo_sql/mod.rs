@@ -3,9 +3,15 @@
 //! Split into focused submodules:
 //! - [`convert`]: BSON/JSON conversion and `QueryResult` formatting
 //! - [`filter`]: SQL expression, `WHERE`/`ORDER BY`, alias, and aggregation translation
-//! - [`executor`]: SQL script dispatch and MongoDB command execution
+//! - [`executor`]: SQL script dispatch and raw JSON command execution
+//! - [`exec_meta`]: `SHOW DATABASES`, `SHOW TABLES`/`COLLECTIONS`, and `DESCRIBE`
+//! - [`exec_query`]: `SELECT` query execution via aggregation pipelines
+//! - [`exec_dml`]: `INSERT`, `UPDATE`, and `DELETE` execution
 
 mod convert;
+mod exec_dml;
+mod exec_meta;
+mod exec_query;
 mod executor;
 mod filter;
 

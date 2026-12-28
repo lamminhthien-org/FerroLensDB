@@ -9,28 +9,12 @@ import {
   AlignLeft,
   ArrowDown,
   ArrowUp,
-  ChevronDown,
-  ChevronRight,
-  Code,
-  Copy,
-  Download,
-  FileCode2,
-  FileSpreadsheet,
-  BarChart3,
   Filter,
   Grid,
   KeyRound,
   Link2,
   Loader2,
-  PanelRight,
-  Play,
-  Plus,
-  RefreshCw,
-  RotateCcw,
-  Save,
-  Search,
   TableProperties,
-  Trash2,
   X,
 } from "lucide-react";
 import { api } from "../../api/tauri";
@@ -40,12 +24,19 @@ import type {
   DistinctValueCount,
   QueryColumn,
   QueryResult,
-  TableMetadata,
 } from "../../types";
 import { ExcelExportModal } from "../modals/ExcelExportModal";
 import { ChartPivotModal } from "../modals/ChartPivotModal";
-import { buildHtmlExport } from "../../utils/exportData";
 
+import {
+  DataGridCellContextMenu,
+  type ContextMenuState,
+  type ContextSubmenu,
+} from "./datagrid/DataGridCellContextMenu";
+import { DataGridColumnMenu, type HeaderMenuState } from "./datagrid/DataGridColumnMenu";
+import { DataGridFilterBar } from "./datagrid/DataGridFilterBar";
+import { DataGridFooterToolbar } from "./datagrid/DataGridFooterToolbar";
+import { DataGridValuePanel } from "./datagrid/DataGridValuePanel";
 import { EditableCellInput } from "./datagrid/EditableCellInput";
 import { FilterByValueModal } from "./datagrid/FilterByValueModal";
 import { PreviewChangesModal } from "./datagrid/PreviewChangesModal";
@@ -60,10 +51,7 @@ import {
 } from "./datagrid/types";
 import {
   computeFloatingMenuPosition,
-  downloadFile,
   formatCellDisplay,
-  formatFilterPreview,
-  formatRowsAs,
   getTypeBadge,
   sqlLiteral,
 } from "./datagrid/utils";
@@ -112,21 +100,10 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
   const [valueFormat, setValueFormat] = useState<"text" | "json">("text");
 
   // Menus & Modals
-  const [headerMenu, setHeaderMenu] = useState<{
-    colName: string;
-    x: number;
-    y: number;
-    anchorRight?: number;
-    anchorTop?: number;
-  } | null>(null);
+  const [headerMenu, setHeaderMenu] = useState<HeaderMenuState | null>(null);
   const headerMenuRef = useRef<HTMLDivElement | null>(null);
   const [headerMenuPos, setHeaderMenuPos] = useState<{ left: number; top: number } | null>(null);
-  const [contextMenu, setContextMenu] = useState<{
-    rowIndex: number;
-    colIndex: number;
-    x: number;
-    y: number;
-  } | null>(null);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
   const [contextMenuPos, setContextMenuPos] = useState<{
     left: number;
@@ -134,9 +111,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
     submenuLeft: boolean;
     submenuUp: boolean;
   } | null>(null);
-  const [activeSubmenu, setActiveSubmenu] = useState<
-    "advancedCopy" | "filter" | "edit" | "layout" | null
-  >(null);
+  const [activeSubmenu, setActiveSubmenu] = useState<ContextSubmenu>(null);
   const [clipboardFilterText, setClipboardFilterText] = useState<string | null>(null);
   const [filterModalCol, setFilterModalCol] = useState<string | null>(null);
   const [distinctValues, setDistinctValues] = useState<DistinctValueCount[]>([]);
@@ -974,246 +949,29 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
       }}
       tabIndex={0}
     >
-      {/* Top Filter Bar */}
-      {showFilterPanel && (
-        <div className="flex items-center gap-2 px-2 py-1.5 bg-[#2b2d30] border-b border-[#393b40] shrink-0">
-          <button
-            onClick={() => setShowSql((s) => !s)}
-            className={`flex items-center gap-1 px-2 py-1 rounded text-xs border cursor-pointer shrink-0 ${
-              showSql
-                ? "bg-[#3574f0]/20 border-[#3574f0] text-[#dfe1e5]"
-                : "bg-[#1e1f22] border-[#393b40] text-[#b5bac1] hover:text-[#dfe1e5]"
-            }`}
-            title="Show current SQL"
-          >
-            <Code className="w-3.5 h-3.5" />
-            <span>Show SQL</span>
-          </button>
-
-          <div className="relative flex-1 min-w-0">
-            <div className="flex items-center bg-[#1e1f22] border border-[#393b40] focus-within:border-[#3574f0] rounded px-2 py-1">
-              <Filter className="w-3.5 h-3.5 text-[#8c919b] mr-1.5 shrink-0" />
-              <input
-                ref={whereInputRef}
-                value={whereInput}
-                autoCorrect="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                onChange={(e) => {
-                  setWhereInput(e.target.value);
-                  setShowAutocomplete(true);
-                  setAutocompleteHoverIdx(0);
-                }}
-                onFocus={() => setShowAutocomplete(true)}
-                onBlur={() => setTimeout(() => setShowAutocomplete(false), 180)}
-                onKeyDown={(e) => {
-                  if (e.ctrlKey && e.code === "Space") {
-                    e.preventDefault();
-                    setShowAutocomplete(true);
-                    return;
-                  }
-                  if (e.key === "ArrowDown" && showAutocomplete && autocompleteCols.length > 0) {
-                    e.preventDefault();
-                    setAutocompleteHoverIdx((i) => (i + 1) % autocompleteCols.length);
-                    return;
-                  }
-                  if (e.key === "ArrowUp" && showAutocomplete && autocompleteCols.length > 0) {
-                    e.preventDefault();
-                    setAutocompleteHoverIdx(
-                      (i) => (i - 1 + autocompleteCols.length) % autocompleteCols.length
-                    );
-                    return;
-                  }
-                  if (e.key === "Escape") {
-                    setShowAutocomplete(false);
-                    return;
-                  }
-                  if ((e.key === "Enter" || e.key === "Tab") && showAutocomplete && autocompleteCols.length > 0) {
-                    const selected =
-                      autocompleteCols[autocompleteHoverIdx] ?? autocompleteCols[0];
-                    if (selected) {
-                      e.preventDefault();
-                      const parts = whereInput.split(/(\s+)/);
-                      parts[parts.length - 1] = selected.name + " ";
-                      setWhereInput(parts.join(""));
-                      setShowAutocomplete(false);
-                      setAutocompleteHoverIdx(0);
-                      return;
-                    }
-                  }
-                  if (e.key === "Enter") {
-                    setAppliedWhere(whereInput);
-                    setShowAutocomplete(false);
-                  }
-                }}
-                placeholder="Enter a SQL expression to filter results (use Ctrl+Space)"
-                className="w-full bg-transparent text-xs font-mono text-[#dfe1e5] placeholder-[#6c7079] outline-none"
-              />
-              {whereInput && (
-                <button
-                  onClick={() => {
-                    setWhereInput("");
-                    setAppliedWhere("");
-                  }}
-                  className="text-[#8c919b] hover:text-[#dfe1e5] ml-1 cursor-pointer"
-                  title="Clear filter"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            {showAutocomplete && autocompleteCols.length > 0 && (() => {
-              const hovered =
-                autocompleteCols[autocompleteHoverIdx] ?? autocompleteCols[0];
-              return (
-                <div className="absolute left-0 top-full mt-1 flex bg-[#2b2d30] border border-[#393b40] rounded shadow-2xl z-40 overflow-hidden">
-                  <div className="w-60 py-1 max-h-56 overflow-auto border-r border-[#393b40]">
-                    {autocompleteCols.map((col, idx) => {
-                      const badge = getTypeBadge(col.dataType);
-                      const isActive = idx === autocompleteHoverIdx;
-                      return (
-                        <button
-                          key={col.name}
-                          onMouseEnter={() => setAutocompleteHoverIdx(idx)}
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            const parts = whereInput.split(/(\s+)/);
-                            parts[parts.length - 1] = col.name + " ";
-                            setWhereInput(parts.join(""));
-                            setShowAutocomplete(false);
-                          }}
-                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-1 text-xs font-mono cursor-pointer ${
-                            isActive
-                              ? "bg-[#3574f0] text-white"
-                              : "text-[#dfe1e5] hover:bg-[#33363b]"
-                          }`}
-                        >
-                          <span className="flex items-center gap-1.5 truncate">
-                            <span
-                              className={`text-[9px] font-bold ${
-                                isActive ? "text-white/90" : badge.color
-                              }`}
-                            >
-                              {badge.label}
-                            </span>
-                            <span className="truncate">{col.name}</span>
-                          </span>
-                          <span
-                            className={`text-[10px] shrink-0 ${
-                              isActive ? "text-white/80" : "text-[#8c919b]"
-                            }`}
-                          >
-                            {col.dataType}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {/* Right-side metadata detail tooltip */}
-                  {hovered && (
-                    <div className="w-56 p-2.5 bg-[#1e1f22] text-[11px] flex flex-col gap-1">
-                      <div className="font-mono font-semibold text-[#dfe1e5] truncate">
-                        {hovered.name}
-                      </div>
-                      <div className="text-[#6cb6ff] font-mono text-[10px]">
-                        {hovered.dataType}
-                        {hovered.meta?.length ? `(${hovered.meta.length})` : ""}
-                      </div>
-                      <div className="border-t border-[#393b40] my-1" />
-                      <div className="flex justify-between text-[#8c919b]">
-                        <span>Table:</span>
-                        <span className="font-mono text-[#b5bac1]">{tableName}</span>
-                      </div>
-                      <div className="flex justify-between text-[#8c919b]">
-                        <span>Not Null:</span>
-                        <span className="text-[#b5bac1]">
-                          {hovered.meta?.notNull ? "Yes" : "No"}
-                        </span>
-                      </div>
-                      {(hovered.isPrimaryKey || hovered.isForeignKey) && (
-                        <div className="flex items-center gap-1 mt-0.5">
-                          {hovered.isPrimaryKey && (
-                            <span className="px-1 py-0.2 rounded text-[9px] font-semibold bg-amber-500/20 text-amber-300">
-                              PK
-                            </span>
-                          )}
-                          {hovered.isForeignKey && (
-                            <span className="px-1 py-0.2 rounded text-[9px] font-semibold bg-sky-500/20 text-sky-300">
-                              FK
-                            </span>
-                          )}
-                        </div>
-                      )}
-                      {hovered.meta?.defaultValue && (
-                        <div className="flex justify-between text-[#8c919b]">
-                          <span>Default:</span>
-                          <span className="font-mono text-[#b5bac1] truncate max-w-[120px]">
-                            {hovered.meta.defaultValue}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-          </div>
-
-          <button
-            onClick={() => {
-              setAppliedWhere(whereInput);
-            }}
-            className="px-2.5 py-1 rounded text-xs bg-[#3574f0] hover:bg-[#2b65d9] text-white font-medium cursor-pointer"
-          >
-            Apply
-          </button>
-          {appliedWhere && (
-            <button
-              onClick={() => {
-                setWhereInput("");
-                setAppliedWhere("");
-              }}
-              className="px-2 py-1 rounded text-xs bg-[#1e1f22] border border-[#393b40] hover:bg-[#393b40] text-[#b5bac1] cursor-pointer"
-            >
-              Clear
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Collapsible SQL Preview */}
-      {showSql && (
-        <div className="px-3 py-1.5 bg-[#191a1c] border-b border-[#393b40] font-mono text-[11px] text-[#9cdcfe] flex items-center justify-between gap-2 shrink-0">
-          <span className="truncate">{result?.sql || `SELECT * FROM "${tableName}"`}</span>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                const sqlText = result?.sql || `SELECT * FROM "${tableName}"`;
-                openSqlTab?.(connectionId, sqlText);
-              }}
-              className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#2b2d30] hover:bg-[#393b40] border border-[#393b40] text-[#dfe1e5] font-sans text-[11px] cursor-pointer transition-colors"
-              title="Open query as new SQL script file"
-            >
-              <FileCode2 className="w-3 h-3 text-amber-400" />
-              <span>Open as Script</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                navigator.clipboard.writeText(
-                  result?.sql || `SELECT * FROM "${tableName}"`
-                )
-              }
-              className="p-1 rounded hover:bg-[#2b2d30] text-[#8c919b] hover:text-[#dfe1e5] shrink-0 cursor-pointer"
-              title="Copy SQL"
-            >
-              <Copy className="w-3 h-3" />
-            </button>
-          </div>
-        </div>
-      )}
+      <DataGridFilterBar
+        connectionId={connectionId}
+        tableName={tableName}
+        showFilterPanel={showFilterPanel}
+        showSql={showSql}
+        onToggleShowSql={() => setShowSql((s) => !s)}
+        whereInput={whereInput}
+        onWhereInputChange={setWhereInput}
+        appliedWhere={appliedWhere}
+        onApplyFilter={(value) => setAppliedWhere(value)}
+        onClearFilter={() => {
+          setWhereInput("");
+          setAppliedWhere("");
+        }}
+        whereInputRef={whereInputRef}
+        showAutocomplete={showAutocomplete}
+        onShowAutocompleteChange={setShowAutocomplete}
+        autocompleteHoverIdx={autocompleteHoverIdx}
+        onAutocompleteHoverIdxChange={setAutocompleteHoverIdx}
+        autocompleteCols={autocompleteCols}
+        currentSql={result?.sql}
+        onOpenAsScript={openSqlTab}
+      />
 
       {/* Error banner */}
       {error && (
@@ -1516,719 +1274,117 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
           </div>
         </div>
 
-        {/* Right Value Side Panel */}
-        {valuePanelOpen && (
-          <div className="w-72 bg-[#2b2d30] border-l border-[#393b40] flex flex-col shrink-0">
-            <div className="flex items-center justify-between px-3 py-1.5 border-b border-[#393b40]">
-              <span className="text-xs font-medium">Value</span>
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setValueFormat("text")}
-                  className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer ${
-                    valueFormat === "text" ? "bg-[#3574f0] text-white" : "text-[#8c919b]"
-                  }`}
-                >
-                  Text
-                </button>
-                <button
-                  onClick={() => setValueFormat("json")}
-                  className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer ${
-                    valueFormat === "json" ? "bg-[#3574f0] text-white" : "text-[#8c919b]"
-                  }`}
-                >
-                  JSON
-                </button>
-                <button
-                  onClick={() => navigator.clipboard.writeText(formattedPanelValue)}
-                  className="p-1 text-[#8c919b] hover:text-[#dfe1e5] cursor-pointer"
-                  title="Copy value"
-                >
-                  <Copy className="w-3 h-3" />
-                </button>
-              </div>
-            </div>
-            <div className="px-3 py-1 text-[10px] text-[#8c919b] border-b border-[#393b40] font-mono">
-              {selectedCell
-                ? `${columns[selectedCell.colIndex]?.name ?? ""} (Row ${
-                    selectedCell.rowIndex + 1
-                  })`
-                : "No cell selected"}
-            </div>
-            <pre className="flex-1 p-3 font-mono text-xs text-[#dfe1e5] overflow-auto whitespace-pre-wrap break-all select-text bg-[#1e1f22]">
-              {selectedCell ? formattedPanelValue : ""}
-            </pre>
-          </div>
-        )}
-
-        {/* Right vertical Panels toggle strip */}
-        <div className="w-7 bg-[#2b2d30] border-l border-[#393b40] flex flex-col items-center py-2 shrink-0">
-          <button
-            onClick={() => setValuePanelOpen((o) => !o)}
-            title="Toggle Value Panel"
-            className={`flex flex-col items-center gap-1.5 px-1 py-2 rounded cursor-pointer ${
-              valuePanelOpen
-                ? "bg-[#3574f0] text-white"
-                : "text-[#8c919b] hover:text-[#dfe1e5] hover:bg-[#393b40]"
-            }`}
-          >
-            <PanelRight className="w-3.5 h-3.5" />
-            <span
-              className="text-[10px] font-medium tracking-wide"
-              style={{ writingMode: "vertical-rl" }}
-            >
-              Panels
-            </span>
-          </button>
-        </div>
+        <DataGridValuePanel
+          open={valuePanelOpen}
+          onToggleOpen={() => setValuePanelOpen((o) => !o)}
+          valueFormat={valueFormat}
+          onValueFormatChange={setValueFormat}
+          selectedCell={selectedCell}
+          columns={columns}
+          formattedPanelValue={formattedPanelValue}
+        />
       </div>
 
-      {/* Bottom Toolbar */}
-      <div className="flex flex-wrap items-center justify-between px-2 py-1 bg-[#2b2d30] border-t border-[#393b40] text-xs shrink-0 gap-x-2 gap-y-1">
-        <div className="flex items-center gap-1 shrink-0 whitespace-nowrap">
-          {/* Refresh + Auto-refresh */}
-          <div className="relative flex items-center">
-            <button
-              onClick={fetchData}
-              className="flex items-center gap-1 px-2 py-1 rounded-l bg-[#1e1f22] border border-[#393b40] hover:bg-[#393b40] cursor-pointer"
-              title="Refresh data"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              <span>{autoRefreshSec ? `${autoRefreshSec}s` : "Refresh"}</span>
-            </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                setRefreshMenuOpen((o) => !o);
-              }}
-              className="px-1 py-1 rounded-r bg-[#1e1f22] border-y border-r border-[#393b40] hover:bg-[#393b40] cursor-pointer"
-            >
-              <ChevronDown className="w-3 h-3" />
-            </button>
-            {refreshMenuOpen && (
-              <div className="absolute bottom-full left-0 mb-1 w-36 bg-[#2b2d30] border border-[#393b40] rounded shadow-xl py-1 z-50">
-                {[1, 5, 10, 15, 30, 60].map((sec) => (
-                  <button
-                    key={sec}
-                    onClick={() => setAutoRefreshSec(sec)}
-                    className={`w-full text-left px-3 py-1 hover:bg-[#3574f0] cursor-pointer ${
-                      autoRefreshSec === sec ? "text-[#6cb6ff] font-semibold" : ""
-                    }`}
-                  >
-                    Every {sec}s
-                  </button>
-                ))}
-                <div className="my-1 border-t border-[#393b40]" />
-                <button
-                  onClick={() => setAutoRefreshSec(null)}
-                  className="w-full text-left px-3 py-1 hover:bg-[#3574f0] text-red-300 cursor-pointer"
-                >
-                  Stop
-                </button>
-              </div>
-            )}
-          </div>
+      <DataGridFooterToolbar
+        tableName={tableName}
+        columns={columns}
+        baseRows={baseRows}
+        result={result}
+        totalCount={totalCount}
+        loading={loading}
+        loadingMore={loadingMore}
+        saving={saving}
+        hasPendingChanges={hasPendingChanges}
+        pageSize={pageSize}
+        onPageSizeChange={setPageSize}
+        autoRefreshSec={autoRefreshSec}
+        onAutoRefreshSecChange={setAutoRefreshSec}
+        refreshMenuOpen={refreshMenuOpen}
+        onToggleRefreshMenu={() => setRefreshMenuOpen((o) => !o)}
+        onRefresh={fetchData}
+        saveMenuOpen={saveMenuOpen}
+        onToggleSaveMenu={() => setSaveMenuOpen((o) => !o)}
+        onCloseSaveMenu={() => setSaveMenuOpen(false)}
+        showConfirmBeforeSave={showConfirmBeforeSave}
+        onShowConfirmBeforeSaveChange={setShowConfirmBeforeSave}
+        onSave={handleSaveChanges}
+        onOpenPreviewModal={() => setPreviewModalOpen(true)}
+        onCancelChanges={handleCancelChanges}
+        sortedSelectedRows={sortedSelectedRows}
+        selectedCell={selectedCell}
+        onAddRow={handleAddRow}
+        onDuplicateRows={handleDuplicateRows}
+        onDeleteRows={handleDeleteRows}
+        exportMenuOpen={exportMenuOpen}
+        onToggleExportMenu={() => setExportMenuOpen((o) => !o)}
+        onCloseExportMenu={() => setExportMenuOpen(false)}
+        onOpenChartModal={() => setChartModalOpen(true)}
+        onOpenExcelModal={() => setExcelModalOpen(true)}
+      />
 
-          {/* Save / Preview */}
-          <div className="relative flex items-center">
-            <button
-              disabled={!hasPendingChanges || saving}
-              onClick={() => {
-                if (showConfirmBeforeSave) setPreviewModalOpen(true);
-                else handleSaveChanges();
-              }}
-              className="flex items-center gap-1 px-2 py-1 rounded-l bg-[#1e1f22] border border-[#393b40] hover:bg-[#393b40] disabled:opacity-40 cursor-pointer text-emerald-400"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>Save</span>
-            </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                setSaveMenuOpen((o) => !o);
-              }}
-              className="px-1 py-1 rounded-r bg-[#1e1f22] border-y border-r border-[#393b40] hover:bg-[#393b40] cursor-pointer"
-            >
-              <ChevronDown className="w-3 h-3" />
-            </button>
-            {saveMenuOpen && (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="absolute bottom-full left-0 mb-1 w-56 bg-[#2b2d30] border border-[#393b40] rounded shadow-xl py-1 z-50"
-              >
-                <button
-                  disabled={!hasPendingChanges}
-                  onClick={() => {
-                    setPreviewModalOpen(true);
-                    setSaveMenuOpen(false);
-                  }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-[#3574f0] disabled:opacity-40 cursor-pointer"
-                >
-                  Generate script
-                </button>
-                <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-[#33363b] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showConfirmBeforeSave}
-                    onChange={(e) => setShowConfirmBeforeSave(e.target.checked)}
-                  />
-                  <span>Show confirmation before save</span>
-                </label>
-              </div>
-            )}
-          </div>
+      {headerMenu && (
+        <DataGridColumnMenu
+          headerMenu={headerMenu}
+          headerMenuRef={headerMenuRef}
+          headerMenuPos={headerMenuPos}
+          selectedCell={selectedCell}
+          selectedValue={selectedValue}
+          clipboardFilterText={clipboardFilterText}
+          onSort={(colName, dir) => {
+            setSortCol(colName);
+            setSortDir(dir);
+          }}
+          onOpenFilterModal={openFilterModal}
+          onApplyQuickFilter={applyQuickFilter}
+          onApplyClipboardFilter={applyClipboardFilter}
+          onCustomFilter={(colName) => {
+            setShowFilterPanel(true);
+            setWhereInput(`"${colName}" `);
+            setTimeout(() => whereInputRef.current?.focus(), 0);
+          }}
+          onRemoveAllFilters={() => {
+            setWhereInput("");
+            setAppliedWhere("");
+            setSortCol(null);
+          }}
+        />
+      )}
 
-          <button
-            disabled={!hasPendingChanges}
-            onClick={handleCancelChanges}
-            className="flex items-center gap-1 px-2 py-1 rounded bg-[#1e1f22] border border-[#393b40] hover:bg-[#393b40] disabled:opacity-40 cursor-pointer"
-            title="Cancel pending changes"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Cancel</span>
-          </button>
-
-          <div className="h-4 w-px bg-[#393b40] mx-1" />
-
-          {/* Row actions */}
-          <button
-            onClick={handleAddRow}
-            className="p-1 rounded hover:bg-[#393b40] text-emerald-400 cursor-pointer"
-            title="Add row"
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
-          <button
-            disabled={sortedSelectedRows.length === 0 && !selectedCell}
-            onClick={() =>
-              handleDuplicateRows(
-                sortedSelectedRows.length > 0
-                  ? sortedSelectedRows
-                  : selectedCell
-                  ? [selectedCell.rowIndex]
-                  : []
-              )
-            }
-            className="p-1 rounded hover:bg-[#393b40] disabled:opacity-40 cursor-pointer"
-            title="Duplicate selected row(s)"
-          >
-            <Copy className="w-3.5 h-3.5" />
-          </button>
-          <button
-            disabled={sortedSelectedRows.length === 0 && !selectedCell}
-            onClick={() =>
-              handleDeleteRows(
-                sortedSelectedRows.length > 0
-                  ? sortedSelectedRows
-                  : selectedCell
-                  ? [selectedCell.rowIndex]
-                  : []
-              )
-            }
-            className="p-1 rounded hover:bg-[#393b40] text-red-400 disabled:opacity-40 cursor-pointer"
-            title="Delete selected row(s)"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-          {sortedSelectedRows.length > 0 && (
-            <span className="ml-1.5 px-1.5 py-0.5 rounded bg-[#3574f0]/20 text-[#6cb6ff] text-[11px] font-medium">
-              {sortedSelectedRows.length} selected
-            </span>
-          )}
-        </div>
-
-        {/* Center Record Status & Batch Size */}
-        <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
-          <span className="text-[#dfe1e5] font-mono text-[11px]">
-            {result ? (
-              <>
-                <span className="text-[#8c919b]">Loaded </span>
-                <span className="font-semibold">{baseRows.length.toLocaleString()}</span>
-                {totalCount !== null && (
-                  <>
-                    <span className="text-[#8c919b]"> / </span>
-                    <span className="font-semibold">{totalCount.toLocaleString()}</span>
-                  </>
-                )}
-                <span className="text-[#8c919b]">
-                  {" "}
-                  records ({result.durationMs} ms)
-                </span>
-              </>
-            ) : (
-              "—"
-            )}
-          </span>
-
-          {loadingMore && (
-            <span className="text-[#6cb6ff] text-[11px]">Loading more...</span>
-          )}
-
-          <div className="flex items-center gap-1 ml-1">
-            <span className="text-[#8c919b] text-[11px]">Batch:</span>
-            <input
-              type="number"
-              min={1}
-              max={1000}
-              value={pageSize}
-              onChange={(e) => {
-                const n = Math.max(1, Math.min(1000, Number(e.target.value) || 50));
-                setPageSize(n);
-              }}
-              className="w-14 px-1.5 py-0.5 rounded bg-[#1e1f22] border border-[#393b40] text-center font-mono text-xs outline-none focus:border-[#3574f0]"
-              title="Batch size (rows per load)"
-            />
-          </div>
-        </div>
-
-        {/* Right Export */}
-        <div className="relative shrink-0 whitespace-nowrap">
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setExportMenuOpen((o) => !o);
-            }}
-            className="flex items-center gap-1 px-2 py-1 rounded bg-[#1e1f22] border border-[#393b40] hover:bg-[#393b40] cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export data</span>
-            <ChevronDown className="w-3 h-3" />
-          </button>
-          {exportMenuOpen && (
-            <div className="absolute bottom-full right-0 mb-1 w-48 bg-[#2b2d30] border border-[#393b40] rounded shadow-xl py-1 z-50">
-              <button
-                onClick={() => {
-                  setExportMenuOpen(false);
-                  setChartModalOpen(true);
-                }}
-                className="w-full text-left px-3 py-1.5 hover:bg-[#3574f0] cursor-pointer flex items-center gap-2 font-medium text-sky-300 hover:text-white"
-              >
-                <BarChart3 className="w-3.5 h-3.5 shrink-0" />
-                <span>Chart &amp; Pivot Studio...</span>
-              </button>
-              <button
-                onClick={() => {
-                  setExportMenuOpen(false);
-                  setExcelModalOpen(true);
-                }}
-                className="w-full text-left px-3 py-1.5 hover:bg-[#3574f0] cursor-pointer flex items-center gap-2 font-medium text-emerald-300 hover:text-white"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
-                <span>Export as Excel (.xlsx)...</span>
-              </button>
-              <div className="my-1 border-t border-[#393b40]" />
-              {(
-                [
-                  { fmt: "html", label: "Export as HTML", ext: "html", mime: "text/html;charset=utf-8;" },
-                  { fmt: "csv", label: "Export as CSV", ext: "csv", mime: "text/csv" },
-                  { fmt: "json", label: "Export as JSON", ext: "json", mime: "application/json" },
-                  { fmt: "sql", label: "Export as SQL", ext: "sql", mime: "text/sql" },
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.fmt}
-                  onClick={() => {
-                    setExportMenuOpen(false);
-                    const out = formatRowsAs(item.fmt, tableName, columns, baseRows);
-                    downloadFile(`${tableName}.${item.ext}`, out, item.mime);
-                  }}
-                  className="w-full text-left px-3 py-1 hover:bg-[#3574f0] cursor-pointer"
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Column Header Dropdown Menu */}
-      {headerMenu && (() => {
-        const pos =
-          headerMenuPos ??
-          computeFloatingMenuPosition(
-            headerMenu,
-            HEADER_MENU_FALLBACK_WIDTH,
-            HEADER_MENU_FALLBACK_HEIGHT,
-            window.innerWidth,
-            window.innerHeight
-          );
-        return (
-        <div
-          ref={headerMenuRef}
-          style={{ left: pos.left, top: pos.top }}
-          className="fixed w-56 max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)] overflow-y-auto bg-[#2b2d30] border border-[#393b40] rounded shadow-2xl py-1 text-xs z-50"
-        >
-          <button
-            onClick={() => {
-              setSortCol(headerMenu.colName);
-              setSortDir("ASC");
-            }}
-            className="w-full text-left px-3 py-1.5 hover:bg-[#3574f0] cursor-pointer truncate"
-          >
-            Order by {headerMenu.colName} ASC
-          </button>
-          <button
-            onClick={() => {
-              setSortCol(headerMenu.colName);
-              setSortDir("DESC");
-            }}
-            className="w-full text-left px-3 py-1.5 hover:bg-[#3574f0] cursor-pointer truncate"
-          >
-            Order by {headerMenu.colName} DESC
-          </button>
-          <div className="my-1 border-t border-[#393b40]" />
-          <button
-            onClick={() => openFilterModal(headerMenu.colName)}
-            className="w-full text-left px-3 py-1.5 hover:bg-[#3574f0] cursor-pointer"
-          >
-            Filter by value
-          </button>
-          <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-[#8c919b] flex items-center justify-between gap-2">
-            <span>Cell value</span>
-            {!selectedCell && <span className="normal-case text-[9px] text-[#6c7079]">none</span>}
-          </div>
-          {(["=", "<>", ">", "<", "LIKE"] as const).map((op) => {
-            const isNullVal = selectedCell !== null && selectedValue === null;
-            const disabled = !selectedCell || (isNullVal && op !== "=" && op !== "<>");
-            const label = !selectedCell
-              ? `${headerMenu.colName} ${op} ...`
-              : isNullVal
-              ? op === "="
-                ? `${headerMenu.colName} IS NULL`
-                : op === "<>"
-                ? `${headerMenu.colName} IS NOT NULL`
-                : `${headerMenu.colName} ${op} NULL`
-              : `${headerMenu.colName} ${op} ${formatFilterPreview(selectedValue)}`;
-            return (
-              <button
-                key={`cell-${op}`}
-                disabled={disabled}
-                onClick={() => applyQuickFilter(headerMenu.colName, op, selectedValue)}
-                className="w-full text-left pl-5 pr-3 py-1 hover:bg-[#3574f0] disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer font-mono truncate"
-                title={label}
-              >
-                {label}
-              </button>
-            );
-          })}
-          <div className="my-1 border-t border-[#393b40]" />
-          <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-[#8c919b] flex items-center justify-between gap-2">
-            <span>Clipboard</span>
-            {clipboardFilterText === null && (
-              <span className="normal-case text-[9px] text-[#6c7079]">empty</span>
-            )}
-          </div>
-          {(["=", "<>", ">", "<", "LIKE"] as const).map((op) => {
-            const disabled = clipboardFilterText === null;
-            const label = disabled
-              ? `${headerMenu.colName} ${op} ...`
-              : `${headerMenu.colName} ${op} ${formatFilterPreview(clipboardFilterText)}`;
-            return (
-              <button
-                key={`clip-${op}`}
-                disabled={disabled}
-                onClick={() => applyClipboardFilter(headerMenu.colName, op)}
-                className="w-full text-left pl-5 pr-3 py-1 hover:bg-[#3574f0] disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer font-mono truncate"
-                title={label}
-              >
-                {label}
-              </button>
-            );
-          })}
-          <button
-            onClick={() => {
-              setShowFilterPanel(true);
-              setWhereInput(`"${headerMenu.colName}" `);
-              setTimeout(() => whereInputRef.current?.focus(), 0);
-            }}
-            className="w-full text-left px-3 py-1.5 hover:bg-[#3574f0] cursor-pointer"
-          >
-            Custom...
-          </button>
-          <div className="my-1 border-t border-[#393b40]" />
-          <button
-            onClick={() => {
-              setWhereInput("");
-              setAppliedWhere("");
-              setSortCol(null);
-            }}
-            className="w-full text-left px-3 py-1.5 hover:bg-[#3574f0] text-red-300 cursor-pointer"
-          >
-            Remove all filters/orderings
-          </button>
-        </div>
-        );
-      })()}
-
-      {/* Right-Click Cell Context Menu */}
-      {contextMenu && (() => {
-        const pos =
-          contextMenuPos ?? {
-            ...computeFloatingMenuPosition(
-              contextMenu,
-              CONTEXT_MENU_FALLBACK_WIDTH,
-              CONTEXT_MENU_FALLBACK_HEIGHT,
-              window.innerWidth,
-              window.innerHeight
-            ),
-            submenuLeft:
-              contextMenu.x + CONTEXT_MENU_FALLBACK_WIDTH + CONTEXT_SUBMENU_MAX_WIDTH >
-              window.innerWidth - VIEWPORT_MENU_PADDING,
-            submenuUp:
-              contextMenu.y + CONTEXT_MENU_FALLBACK_HEIGHT + 120 >
-              window.innerHeight - VIEWPORT_MENU_PADDING,
-          };
-        const submenuPositionClass = `${pos.submenuLeft ? "right-full" : "left-full"} ${
-          pos.submenuUp ? "bottom-0" : "top-0"
-        }`;
-        return (
-        <div
-          ref={contextMenuRef}
-          style={{ left: pos.left, top: pos.top }}
-          className="fixed w-52 max-w-[calc(100vw-16px)] bg-[#2b2d30] border border-[#393b40] rounded shadow-2xl py-1 text-xs z-50"
-        >
-          <button
-            onClick={() => {
-              const v = getCellValue(contextMenu.rowIndex, contextMenu.colIndex);
-              navigator.clipboard.writeText(v === null ? "" : String(v));
-            }}
-            className="w-full text-left px-3 py-1.5 hover:bg-[#3574f0] cursor-pointer"
-          >
-            Copy
-          </button>
-
-          {/* Advanced Copy > */}
-          <div
-            className="relative"
-            onMouseEnter={() => setActiveSubmenu("advancedCopy")}
-          >
-            <div className="flex items-center justify-between px-3 py-1.5 hover:bg-[#3574f0] cursor-default">
-              <span>Advanced Copy</span>
-              <ChevronRight className="w-3 h-3" />
-            </div>
-            {activeSubmenu === "advancedCopy" && (
-              <div className={`absolute ${submenuPositionClass} w-36 bg-[#2b2d30] border border-[#393b40] rounded shadow-2xl py-1 z-50`}>
-                {(["csv", "json", "sql", "markdown", "html", "xml", "txt"] as const).map((fmt) => (
-                  <button
-                    key={fmt}
-                    onClick={() => {
-                      const targetRows =
-                        sortedSelectedRows.length > 0
-                          ? sortedSelectedRows
-                          : [contextMenu.rowIndex];
-                      const rowsVals = targetRows.map((rIdx) =>
-                        columns.map((_, ci) => getCellValue(rIdx, ci))
-                      );
-                      navigator.clipboard.writeText(
-                        formatRowsAs(fmt, tableName, columns, rowsVals)
-                      );
-                    }}
-                    className="w-full text-left px-3 py-1 hover:bg-[#3574f0] cursor-pointer uppercase text-[11px]"
-                  >
-                    {fmt}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Filter > */}
-          <div
-            className="relative"
-            onMouseEnter={() => setActiveSubmenu("filter")}
-          >
-            <div className="flex items-center justify-between px-3 py-1.5 hover:bg-[#3574f0] cursor-default">
-              <span>Filter</span>
-              <ChevronRight className="w-3 h-3" />
-            </div>
-            {activeSubmenu === "filter" && (
-              <div className={`absolute ${submenuPositionClass} w-48 bg-[#2b2d30] border border-[#393b40] rounded shadow-2xl py-1 z-50`}>
-                {(["=", "<>", ">", "<", "LIKE"] as const).map((op) => (
-                  <button
-                    key={op}
-                    onClick={() => {
-                      const col = columns[contextMenu.colIndex];
-                      if (!col) return;
-                      const v = getCellValue(contextMenu.rowIndex, contextMenu.colIndex);
-                      applyQuickFilter(col.name, op, v);
-                    }}
-                    className="w-full text-left px-3 py-1 hover:bg-[#3574f0] cursor-pointer font-mono"
-                  >
-                    Cell value {op}
-                  </button>
-                ))}
-                <div className="my-1 border-t border-[#393b40]" />
-                {(["=", "<>", ">", "<", "LIKE"] as const).map((op) => (
-                  <button
-                    key={`ctx-clip-${op}`}
-                    disabled={clipboardFilterText === null}
-                    onClick={() => {
-                      const col = columns[contextMenu.colIndex];
-                      if (!col) return;
-                      applyClipboardFilter(col.name, op);
-                    }}
-                    className="w-full text-left px-3 py-1 hover:bg-[#3574f0] disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer font-mono truncate"
-                    title={
-                      clipboardFilterText !== null
-                        ? `Clipboard ${op} ${formatFilterPreview(clipboardFilterText)}`
-                        : "Clipboard is empty"
-                    }
-                  >
-                    Clipboard {op}
-                  </button>
-                ))}
-                <div className="my-1 border-t border-[#393b40]" />
-                <button
-                  onClick={() => {
-                    const col = columns[contextMenu.colIndex];
-                    if (col) openFilterModal(col.name);
-                  }}
-                  className="w-full text-left px-3 py-1 hover:bg-[#3574f0] cursor-pointer"
-                >
-                  Filter by value...
-                </button>
-                <button
-                  onClick={() => {
-                    setWhereInput("");
-                    setAppliedWhere("");
-                    setSortCol(null);
-                  }}
-                  className="w-full text-left px-3 py-1 hover:bg-[#3574f0] text-red-300 cursor-pointer"
-                >
-                  Remove all filters/orderings
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Edit > */}
-          <div
-            className="relative"
-            onMouseEnter={() => setActiveSubmenu("edit")}
-          >
-            <div className="flex items-center justify-between px-3 py-1.5 hover:bg-[#3574f0] cursor-default">
-              <span>Edit</span>
-              <ChevronRight className="w-3 h-3" />
-            </div>
-            {activeSubmenu === "edit" && (
-              <div className={`absolute ${submenuPositionClass} w-48 bg-[#2b2d30] border border-[#393b40] rounded shadow-2xl py-1 z-50`}>
-                <button
-                  onClick={() => startEditing(contextMenu.rowIndex, contextMenu.colIndex)}
-                  className="w-full text-left px-3 py-1 hover:bg-[#3574f0] cursor-pointer"
-                >
-                  Edit cell
-                </button>
-                <button
-                  onClick={handleAddRow}
-                  className="w-full text-left px-3 py-1 hover:bg-[#3574f0] cursor-pointer"
-                >
-                  Add row
-                </button>
-                <button
-                  onClick={() =>
-                    handleDuplicateRows(
-                      sortedSelectedRows.length > 0
-                        ? sortedSelectedRows
-                        : [contextMenu.rowIndex]
-                    )
-                  }
-                  className="w-full text-left px-3 py-1 hover:bg-[#3574f0] cursor-pointer"
-                >
-                  Duplicate {sortedSelectedRows.length > 1 ? `${sortedSelectedRows.length} rows` : "row"}
-                </button>
-                <button
-                  onClick={() =>
-                    handleDeleteRows(
-                      sortedSelectedRows.length > 0
-                        ? sortedSelectedRows
-                        : [contextMenu.rowIndex]
-                    )
-                  }
-                  className="w-full text-left px-3 py-1 hover:bg-[#3574f0] text-red-300 cursor-pointer"
-                >
-                  Delete {sortedSelectedRows.length > 1 ? `${sortedSelectedRows.length} rows` : "current row"}
-                </button>
-                <div className="my-1 border-t border-[#393b40]" />
-                <button
-                  disabled={contextMenu.rowIndex <= 0}
-                  onClick={() =>
-                    handleCopyFromAdjacentRow(contextMenu.rowIndex, contextMenu.colIndex, -1)
-                  }
-                  className="w-full text-left px-3 py-1 hover:bg-[#3574f0] disabled:opacity-40 cursor-pointer"
-                >
-                  Copy from row above
-                </button>
-                <button
-                  disabled={contextMenu.rowIndex >= totalDisplayedRows - 1}
-                  onClick={() =>
-                    handleCopyFromAdjacentRow(contextMenu.rowIndex, contextMenu.colIndex, 1)
-                  }
-                  className="w-full text-left px-3 py-1 hover:bg-[#3574f0] disabled:opacity-40 cursor-pointer"
-                >
-                  Copy from row below
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Layout > */}
-          <div
-            className="relative"
-            onMouseEnter={() => setActiveSubmenu("layout")}
-          >
-            <div className="flex items-center justify-between px-3 py-1.5 hover:bg-[#3574f0] cursor-default">
-              <span>Layout</span>
-              <ChevronRight className="w-3 h-3" />
-            </div>
-            {activeSubmenu === "layout" && (
-              <div className={`absolute ${submenuPositionClass} w-44 bg-[#2b2d30] border border-[#393b40] rounded shadow-2xl py-1 z-50`}>
-                {(
-                  [
-                    { id: "record", label: "Record" },
-                    { id: "grid", label: "Grid" },
-                    { id: "text", label: "Text" },
-                  ] as const
-                ).map((m) => (
-                  <button
-                    key={m.id}
-                    onClick={() => setViewMode(m.id)}
-                    className={`w-full text-left px-3 py-1 hover:bg-[#3574f0] cursor-pointer ${
-                      viewMode === m.id ? "text-[#6cb6ff] font-semibold" : ""
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-                <div className="my-1 border-t border-[#393b40]" />
-                <button
-                  onClick={() => setShowFilterPanel((s) => !s)}
-                  className="w-full text-left px-3 py-1 hover:bg-[#3574f0] cursor-pointer"
-                >
-                  {showFilterPanel ? "✓ " : ""}Show filter panel
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="my-1 border-t border-[#393b40]" />
-          <button
-            onClick={() => {
-              setContextMenu(null);
-              setExcelModalOpen(true);
-            }}
-            className="w-full text-left px-3 py-1.5 hover:bg-[#3574f0] cursor-pointer"
-          >
-            Export data (Excel / HTML)...
-          </button>
-          <button
-            onClick={fetchData}
-            className="w-full text-left px-3 py-1.5 hover:bg-[#3574f0] cursor-pointer"
-          >
-            Refresh
-          </button>
-        </div>
-        );
-      })()}
+      {contextMenu && (
+        <DataGridCellContextMenu
+          contextMenu={contextMenu}
+          contextMenuRef={contextMenuRef}
+          contextMenuPos={contextMenuPos}
+          activeSubmenu={activeSubmenu}
+          onActiveSubmenuChange={setActiveSubmenu}
+          tableName={tableName}
+          columns={columns}
+          sortedSelectedRows={sortedSelectedRows}
+          totalDisplayedRows={totalDisplayedRows}
+          clipboardFilterText={clipboardFilterText}
+          viewMode={viewMode}
+          showFilterPanel={showFilterPanel}
+          getCellValue={getCellValue}
+          onApplyQuickFilter={applyQuickFilter}
+          onApplyClipboardFilter={applyClipboardFilter}
+          onOpenFilterModal={openFilterModal}
+          onRemoveAllFilters={() => {
+            setWhereInput("");
+            setAppliedWhere("");
+            setSortCol(null);
+          }}
+          onStartEditing={startEditing}
+          onAddRow={handleAddRow}
+          onDuplicateRows={handleDuplicateRows}
+          onDeleteRows={handleDeleteRows}
+          onCopyFromAdjacentRow={handleCopyFromAdjacentRow}
+          onViewModeChange={setViewMode}
+          onToggleFilterPanel={() => setShowFilterPanel((s) => !s)}
+          onClose={() => setContextMenu(null)}
+          onOpenExcelModal={() => setExcelModalOpen(true)}
+          onRefresh={fetchData}
+        />
+      )}
 
       {/* Filter by Value Modal */}
       {filterModalCol && (
