@@ -46,290 +46,27 @@ import { ExcelExportModal } from "../modals/ExcelExportModal";
 import { ChartPivotModal } from "../modals/ChartPivotModal";
 import { buildHtmlExport } from "../../utils/exportData";
 
-type CellVal = string | number | boolean | null;
-type ViewMode = "grid" | "text" | "record";
-
-const VIEWPORT_MENU_PADDING = 8;
-const HEADER_MENU_FALLBACK_WIDTH = 224;
-const HEADER_MENU_FALLBACK_HEIGHT = 320;
-const CONTEXT_MENU_FALLBACK_WIDTH = 208;
-const CONTEXT_MENU_FALLBACK_HEIGHT = 240;
-const CONTEXT_SUBMENU_MAX_WIDTH = 192;
-
-/** Calculates a viewport-clamped floating menu position relative to an anchor rectangle. */
-function computeFloatingMenuPosition(
-  anchor: { x: number; y: number; anchorRight?: number; anchorTop?: number },
-  menuWidth: number,
-  menuHeight: number,
-  viewportWidth: number,
-  viewportHeight: number,
-  padding = VIEWPORT_MENU_PADDING
-): { left: number; top: number } {
-  const maxLeft = Math.max(padding, viewportWidth - menuWidth - padding);
-  let left = anchor.x;
-  if (left + menuWidth > viewportWidth - padding) {
-    left =
-      anchor.anchorRight !== undefined
-        ? anchor.anchorRight - menuWidth
-        : maxLeft;
-  }
-  left = Math.max(padding, Math.min(left, maxLeft));
-
-  const maxTop = Math.max(padding, viewportHeight - menuHeight - padding);
-  let top = anchor.y;
-  if (top + menuHeight > viewportHeight - padding) {
-    top =
-      anchor.anchorTop !== undefined
-        ? anchor.anchorTop - menuHeight - 2
-        : maxTop;
-  }
-  top = Math.max(padding, Math.min(top, maxTop));
-
-  return { left, top };
-}
-
-interface EditableCellInputProps {
-  initialValue: string;
-  onCommit: (value: string) => void;
-  onCancel: () => void;
-}
-
-/** Inline text input used for editing a single cell value in place inside the data grid. */
-const EditableCellInput: React.FC<EditableCellInputProps> = ({
-  initialValue,
-  onCommit,
-  onCancel,
-}) => {
-  const [draft, setDraft] = useState(initialValue);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const finishedRef = useRef(false);
-
-  useEffect(() => {
-    if (inputRef.current) {
-      inputRef.current.focus();
-      inputRef.current.select();
-    }
-  }, []);
-
-  return (
-    <input
-      ref={inputRef}
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => {
-        if (!finishedRef.current) {
-          finishedRef.current = true;
-          onCommit(draft);
-        }
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          if (!finishedRef.current) {
-            finishedRef.current = true;
-            onCommit(draft);
-          }
-        } else if (e.key === "Escape") {
-          e.preventDefault();
-          finishedRef.current = true;
-          onCancel();
-        }
-      }}
-      className="w-full h-full px-1.5 py-0.5 bg-[#1e1f22] text-[#dfe1e5] border border-[#3574f0] outline-none font-mono text-xs"
-    />
-  );
-};
-
-interface DataGridTabProps {
-  connectionId: string;
-  tableName: string;
-  metadata: TableMetadata | null;
-}
-
-/** Maps a SQL column data type string to a compact type badge label and color class. */
-function getTypeBadge(dataType: string): { label: string; color: string } {
-  const dt = dataType.toUpperCase();
-  if (
-    dt.includes("INT") ||
-    dt.includes("NUM") ||
-    dt.includes("DEC") ||
-    dt.includes("FLOAT") ||
-    dt.includes("DOUBLE") ||
-    dt.includes("REAL") ||
-    dt.includes("SERIAL")
-  ) {
-    return { label: "123", color: "text-sky-400" };
-  }
-  if (dt.includes("BOOL") || dt.includes("BIT") || dt.includes("BLOB") || dt.includes("BYTEA")) {
-    return { label: "01", color: "text-purple-400" };
-  }
-  return { label: "A-Z", color: "text-emerald-400" };
-}
-
-/** Formats a cell value as a properly escaped SQL literal string. */
-function sqlLiteral(val: CellVal): string {
-  if (val === null || val === undefined) return "NULL";
-  if (typeof val === "number") return String(val);
-  if (typeof val === "boolean") return val ? "TRUE" : "FALSE";
-  return `'${String(val).replace(/'/g, "''")}'`;
-}
-
-/** Formats a cell value for display, rendering null/undefined as `[NULL]`. */
-function formatCellDisplay(val: CellVal): string {
-  if (val === null || val === undefined) return "[NULL]";
-  return String(val);
-}
-
-/** Formats a cell value as a truncated preview string for quick-filter menu labels. */
-function formatFilterPreview(val: CellVal): string {
-  if (val === null || val === undefined) return "NULL";
-  const s = String(val);
-  const truncated = s.length > 20 ? `${s.slice(0, 20)}...` : s;
-  return typeof val === "number" || typeof val === "boolean" ? truncated : `'${truncated}'`;
-}
-
-/** Triggers a browser file download for the given text content and MIME type. */
-function downloadFile(filename: string, content: string, mime: string) {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-/** Serializes table columns and rows into CSV, JSON, SQL, Markdown, HTML, XML, or TSV text. */
-function formatRowsAs(
-  format: "csv" | "json" | "sql" | "markdown" | "html" | "xml" | "txt",
-  tableName: string,
-  columns: QueryColumn[],
-  rows: CellVal[][]
-): string {
-  const colNames = columns.map((c) => c.name);
-  if (format === "csv") {
-    const esc = (v: CellVal) => {
-      if (v === null || v === undefined) return "";
-      const s = String(v);
-      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
-    return [colNames.join(","), ...rows.map((r) => r.map(esc).join(","))].join("\n");
-  }
-  if (format === "json") {
-    const objs = rows.map((r) => {
-      const o: Record<string, CellVal> = {};
-      colNames.forEach((c, i) => (o[c] = r[i] ?? null));
-      return o;
-    });
-    return JSON.stringify(objs, null, 2);
-  }
-  if (format === "sql") {
-    const colsSql = colNames.map((c) => `"${c}"`).join(", ");
-    return rows
-      .map(
-        (r) =>
-          `INSERT INTO "${tableName}" (${colsSql}) VALUES (${r
-            .map((v) => sqlLiteral(v ?? null))
-            .join(", ")});`
-      )
-      .join("\n");
-  }
-  if (format === "markdown") {
-    const header = `| ${colNames.join(" | ")} |`;
-    const sep = `| ${colNames.map(() => "---").join(" | ")} |`;
-    const body = rows.map(
-      (r) => `| ${r.map((v) => (v === null ? "NULL" : String(v).replace(/\|/g, "\\|"))).join(" | ")} |`
-    );
-    return [header, sep, ...body].join("\n");
-  }
-  if (format === "txt") {
-    return [
-      colNames.join("\t"),
-      ...rows.map((r) => r.map((v) => (v === null ? "NULL" : String(v))).join("\t")),
-    ].join("\n");
-  }
-  const escXml = (s: string) =>
-    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  if (format === "xml") {
-    const rowXml = rows
-      .map(
-        (r) =>
-          `  <row>\n${colNames
-            .map((c, i) => {
-              const v = r[i];
-              return `    <${c}>${v === null || v === undefined ? "" : escXml(String(v))}</${c}>`;
-            })
-            .join("\n")}\n  </row>`
-      )
-      .join("\n");
-    return `<?xml version="1.0" encoding="UTF-8"?>\n<${tableName}>\n${rowXml}\n</${tableName}>`;
-  }
-  // html
-  return buildHtmlExport({ title: tableName, columns, rows });
-}
-
-const PREVIEW_SQL_KEYWORDS = new Set([
-  "UPDATE",
-  "SET",
-  "WHERE",
-  "AND",
-  "IS",
-  "NULL",
-  "INSERT",
-  "INTO",
-  "VALUES",
-  "DELETE",
-  "FROM",
-  "TRUE",
-  "FALSE",
-]);
-
-/** Tokenizes a preview SQL statement into syntax-highlighted React nodes. */
-function highlightPreviewSql(sql: string): React.ReactNode[] {
-  const tokens: React.ReactNode[] = [];
-  const regex =
-    /(--[^\n]*|'(?:''|[^'])*'|"(?:""|[^"])*"|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b|[^\sA-Za-z0-9_'"]+|\s+)/g;
-  let match: RegExpExecArray | null;
-  let idx = 0;
-  while ((match = regex.exec(sql)) !== null) {
-    const token = match[0];
-    if (token.startsWith("--")) {
-      tokens.push(
-        <span key={idx++} className="text-[#6a9955] italic">
-          {token}
-        </span>
-      );
-    } else if (token.startsWith("'")) {
-      tokens.push(
-        <span key={idx++} className="text-[#ce9178]">
-          {token}
-        </span>
-      );
-    } else if (token.startsWith('"')) {
-      tokens.push(
-        <span key={idx++} className="text-[#9cdcfe]">
-          {token}
-        </span>
-      );
-    } else if (/^\d/.test(token)) {
-      tokens.push(
-        <span key={idx++} className="text-[#b5cea8]">
-          {token}
-        </span>
-      );
-    } else if (/^[A-Za-z_]/.test(token) && PREVIEW_SQL_KEYWORDS.has(token.toUpperCase())) {
-      tokens.push(
-        <span key={idx++} className="text-[#569cd6] font-semibold">
-          {token}
-        </span>
-      );
-    } else {
-      tokens.push(<span key={idx++}>{token}</span>);
-    }
-  }
-  return tokens;
-}
-
+import { EditableCellInput } from "./datagrid/EditableCellInput";
+import { FilterByValueModal } from "./datagrid/FilterByValueModal";
+import { PreviewChangesModal } from "./datagrid/PreviewChangesModal";
+import type { CellVal, DataGridTabProps, ViewMode } from "./datagrid/types";
+import {
+  CONTEXT_MENU_FALLBACK_HEIGHT,
+  CONTEXT_MENU_FALLBACK_WIDTH,
+  CONTEXT_SUBMENU_MAX_WIDTH,
+  HEADER_MENU_FALLBACK_HEIGHT,
+  HEADER_MENU_FALLBACK_WIDTH,
+  VIEWPORT_MENU_PADDING,
+} from "./datagrid/types";
+import {
+  computeFloatingMenuPosition,
+  downloadFile,
+  formatCellDisplay,
+  formatFilterPreview,
+  formatRowsAs,
+  getTypeBadge,
+  sqlLiteral,
+} from "./datagrid/utils";
 /** Interactive table data viewer and editor supporting filtering, sorting, pagination, inline edits, and exports. */
 export const DataGridTab: React.FC<DataGridTabProps> = ({
   connectionId,
@@ -2495,211 +2232,35 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
 
       {/* Filter by Value Modal */}
       {filterModalCol && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
-          <div className="w-[440px] max-h-[80vh] bg-[#2b2d30] border border-[#393b40] rounded-lg shadow-2xl flex flex-col">
-            <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#393b40]">
-              <span className="text-sm font-medium">
-                Filter by value: <span className="font-mono text-[#6cb6ff]">{filterModalCol}</span>
-              </span>
-              <button
-                onClick={() => setFilterModalCol(null)}
-                className="text-[#8c919b] hover:text-[#dfe1e5] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-3 border-b border-[#393b40]">
-              <div className="flex items-center bg-[#1e1f22] border border-[#393b40] rounded px-2 py-1">
-                <Search className="w-3.5 h-3.5 text-[#8c919b] mr-1.5" />
-                <input
-                  value={distinctSearch}
-                  onChange={(e) => setDistinctSearch(e.target.value)}
-                  placeholder="Search values..."
-                  className="w-full bg-transparent text-xs outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-auto min-h-[200px] bg-[#1e1f22]">
-              {distinctLoading ? (
-                <div className="p-6 text-center text-xs text-[#8c919b]">Loading distinct values...</div>
-              ) : (
-                <table className="w-full text-xs border-collapse">
-                  <thead className="sticky top-0 bg-[#2b2d30] text-[#b5bac1] border-b border-[#393b40]">
-                    <tr>
-                      <th className="w-8 px-2 py-1.5" />
-                      <th className="px-2 py-1.5 text-left">
-                        Value{filterShowDistinctCount ? ` (${distinctValues.length})` : ""}
-                      </th>
-                      {filterShowRowCount && (
-                        <th className="px-2 py-1.5 text-right w-20">Count</th>
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {distinctValues
-                      .filter((d) =>
-                        !distinctSearch
-                          ? true
-                          : (d.value ?? "[NULL]")
-                              .toLowerCase()
-                              .includes(distinctSearch.toLowerCase())
-                      )
-                      .map((d, idx) => {
-                        const key = d.value === null ? "__NULL__" : d.value;
-                        const checked = selectedDistinct.has(key);
-                        return (
-                          <tr
-                            key={`${key}-${idx}`}
-                            onClick={() => {
-                              setSelectedDistinct((prev) => {
-                                const next = new Set(prev);
-                                if (next.has(key)) next.delete(key);
-                                else next.add(key);
-                                return next;
-                              });
-                            }}
-                            className="border-b border-[#2b2d30] hover:bg-[#2b2d30] cursor-pointer"
-                          >
-                            <td className="px-2 py-1 text-center">
-                              <input type="checkbox" checked={checked} readOnly />
-                            </td>
-                            <td className="px-2 py-1 font-mono truncate max-w-[240px]">
-                              {d.value === null ? (
-                                <span className="text-[#6c7079] italic">[NULL]</span>
-                              ) : (
-                                d.value
-                              )}
-                            </td>
-                            {filterShowRowCount && (
-                              <td className="px-2 py-1 text-right font-mono text-[#8c919b]">
-                                {d.count}
-                              </td>
-                            )}
-                          </tr>
-                        );
-                      })}
-                  </tbody>
-                </table>
-              )}
-            </div>
-
-            {/* Options section */}
-            <div className="px-4 py-2 border-t border-[#393b40] bg-[#25272a] flex flex-col gap-1 text-[11px] text-[#b5bac1]">
-              <div className="text-[10px] uppercase tracking-wider text-[#8c919b] mb-0.5">
-                Options
-              </div>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={filterReadFromServer}
-                  onChange={(e) => setFilterReadFromServer(e.target.checked)}
-                />
-                <span>Read from server</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={filterShowRowCount}
-                  onChange={(e) => setFilterShowRowCount(e.target.checked)}
-                />
-                <span>Show row count</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={filterShowDistinctCount}
-                  onChange={(e) => setFilterShowDistinctCount(e.target.checked)}
-                />
-                <span>Show distinct values count</span>
-              </label>
-            </div>
-
-            <div className="flex items-center justify-between px-4 py-2.5 border-t border-[#393b40]">
-              <button
-                onClick={() => setSelectedDistinct(new Set())}
-                className="px-2.5 py-1 rounded text-xs bg-[#1e1f22] border border-[#393b40] hover:bg-[#393b40] cursor-pointer"
-              >
-                Clear All
-              </button>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setFilterModalCol(null)}
-                  className="px-2.5 py-1 rounded text-xs bg-[#1e1f22] border border-[#393b40] hover:bg-[#393b40] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={applyDistinctFilter}
-                  className="px-3 py-1 rounded text-xs bg-[#3574f0] hover:bg-[#2b65d9] text-white font-medium cursor-pointer"
-                >
-                  Apply filter criteria
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <FilterByValueModal
+          columnName={filterModalCol}
+          distinctSearch={distinctSearch}
+          onDistinctSearchChange={setDistinctSearch}
+          distinctLoading={distinctLoading}
+          distinctValues={distinctValues}
+          selectedDistinct={selectedDistinct}
+          onSelectedDistinctChange={setSelectedDistinct}
+          filterReadFromServer={filterReadFromServer}
+          onFilterReadFromServerChange={setFilterReadFromServer}
+          filterShowRowCount={filterShowRowCount}
+          onFilterShowRowCountChange={setFilterShowRowCount}
+          filterShowDistinctCount={filterShowDistinctCount}
+          onFilterShowDistinctCountChange={setFilterShowDistinctCount}
+          onClose={() => setFilterModalCol(null)}
+          onApply={applyDistinctFilter}
+        />
       )}
 
       {/* Preview Changes Modal */}
       {previewModalOpen && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
-          <div className="w-[620px] max-h-[75vh] bg-[#2b2d30] border border-[#393b40] rounded-lg shadow-2xl flex flex-col">
-            <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#393b40]">
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <FileCode2 className="w-4 h-4 text-[#3574f0]" />
-                <span>Preview Changes ({previewSqlStatements.length} statements)</span>
-              </div>
-              <button
-                onClick={() => setPreviewModalOpen(false)}
-                className="text-[#8c919b] hover:text-[#dfe1e5] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <pre className="flex-1 p-4 bg-[#1e1f22] font-mono text-xs text-[#dfe1e5] overflow-auto whitespace-pre-wrap select-text min-h-[180px]">
-              {previewSqlStatements.length > 0
-                ? highlightPreviewSql(previewSqlStatements.join("\n"))
-                : "-- No pending changes"}
-            </pre>
-            <div className="flex items-center justify-between px-4 py-2.5 border-t border-[#393b40]">
-              <label className="flex items-center gap-2 text-xs text-[#b5bac1] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={useFullyQualifiedNames}
-                  onChange={(e) => setUseFullyQualifiedNames(e.target.checked)}
-                />
-                <span>Use fully qualified names</span>
-              </label>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() =>
-                    navigator.clipboard.writeText(previewSqlStatements.join("\n"))
-                  }
-                  className="flex items-center gap-1 px-2.5 py-1 rounded text-xs bg-[#1e1f22] border border-[#393b40] hover:bg-[#393b40] cursor-pointer"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>Copy</span>
-                </button>
-                <button
-                  onClick={() => setPreviewModalOpen(false)}
-                  className="px-2.5 py-1 rounded text-xs bg-[#1e1f22] border border-[#393b40] hover:bg-[#393b40] cursor-pointer"
-                >
-                  Close
-                </button>
-                <button
-                  disabled={saving || previewSqlStatements.length === 0}
-                  onClick={handleSaveChanges}
-                  className="flex items-center gap-1 px-3 py-1 rounded text-xs bg-[#3574f0] hover:bg-[#2b65d9] text-white font-medium disabled:opacity-40 cursor-pointer"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  <span>{saving ? "Executing..." : "Execute"}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <PreviewChangesModal
+          statements={previewSqlStatements}
+          saving={saving}
+          useFullyQualifiedNames={useFullyQualifiedNames}
+          onUseFullyQualifiedNamesChange={setUseFullyQualifiedNames}
+          onClose={() => setPreviewModalOpen(false)}
+          onExecute={handleSaveChanges}
+        />
       )}
 
       {/* Excel & Styled HTML Export Modal */}
