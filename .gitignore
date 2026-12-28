@@ -6,3 +6,5 @@ docs/.vitepress/cache
 src-tauri/target
 .DS_Store
 *.log
+*.db-shm
+*.db-wal

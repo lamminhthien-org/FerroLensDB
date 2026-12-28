@@ -14,6 +14,7 @@ import {
   Loader2,
   Check,
 } from "lucide-react";
+import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import type { QueryColumn } from "../../types";
 import type { ExportCellValue } from "../../utils/exportData";
 import {
@@ -152,11 +153,8 @@ async function saveBinaryFile(
 
   if (isTauri) {
     try {
-      const [{ save }, { writeFile }] = await Promise.all([
-        import("@tauri-apps/plugin-dialog"),
-        import("@tauri-apps/plugin-fs"),
-      ]);
-      const filePath = await save({
+      const { writeFile } = await import("@tauri-apps/plugin-fs");
+      const filePath = await saveDialog({
         defaultPath: defaultFileName,
         filters: [{ name: filterName, extensions }],
       });
