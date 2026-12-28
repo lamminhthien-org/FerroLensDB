@@ -681,15 +681,17 @@ describe("DataGridTab UI E2E", () => {
     ) as HTMLInputElement;
     expect(whereInput.value).toBe(`"email" = 'bob@example.com'`);
 
-    // Re-open the email column filter menu and filter by clipboard value
+    // Re-open the email column filter menu and filter by clipboard value (read on demand)
     const updatedFilterButtons = screen.getAllByTitle("Column options");
     await user.click(updatedFilterButtons[updatedFilterButtons.length - 1]);
-    const clipEqBtn = await screen.findByRole("button", {
-      name: /email = 'alice@example\.com'/i,
-    });
+    expect(readTextMock).not.toHaveBeenCalled();
+    const clipEqBtn = await screen.findByTitle("Filter email = clipboard value");
     await user.click(clipEqBtn);
 
-    expect(whereInput.value).toBe(`"email" = 'alice@example.com'`);
+    await waitFor(() => {
+      expect(readTextMock).toHaveBeenCalledTimes(1);
+      expect(whereInput.value).toBe(`"email" = 'alice@example.com'`);
+    });
   });
 });
 

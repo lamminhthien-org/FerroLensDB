@@ -187,17 +187,16 @@ export const DataGridCellContextMenu: React.FC<DataGridCellContextMenuProps> = (
             {(["=", "<>", ">", "<", "LIKE"] as const).map((op) => (
               <button
                 key={`ctx-clip-${op}`}
-                disabled={clipboardFilterText === null}
                 onClick={() => {
                   const col = columns[contextMenu.colIndex];
                   if (!col) return;
                   onApplyClipboardFilter(col.name, op);
                 }}
-                className="w-full text-left px-3 py-1 hover:bg-[#3574f0] disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer font-mono truncate"
+                className="w-full text-left px-3 py-1 hover:bg-[#3574f0] cursor-pointer font-mono truncate"
                 title={
                   clipboardFilterText !== null
                     ? `Clipboard ${op} ${formatFilterPreview(clipboardFilterText)}`
-                    : "Clipboard is empty"
+                    : `Filter using clipboard value (${op})`
                 }
               >
                 Clipboard {op}

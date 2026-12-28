@@ -112,7 +112,7 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
     submenuUp: boolean;
   } | null>(null);
   const [activeSubmenu, setActiveSubmenu] = useState<ContextSubmenu>(null);
-  const [clipboardFilterText, setClipboardFilterText] = useState<string | null>(null);
+  const [clipboardFilterText] = useState<string | null>(null);
   const [filterModalCol, setFilterModalCol] = useState<string | null>(null);
   const [distinctValues, setDistinctValues] = useState<DistinctValueCount[]>([]);
   const [distinctLoading, setDistinctLoading] = useState(false);
@@ -302,31 +302,10 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
     return () => window.removeEventListener("click", closeAll);
   }, []);
 
-  // Read clipboard text when column header menu or cell context menu opens
-  useEffect(() => {
-    if (!headerMenu && !contextMenu) {
-      setClipboardFilterText(null);
-      return;
-    }
-    let cancelled = false;
-    const readClipboard = async () => {
-      try {
-        if (typeof navigator !== "undefined" && navigator.clipboard?.readText) {
-          const text = await navigator.clipboard.readText();
-          const normalized = text.replace(/\r?\n$/, "");
-          if (!cancelled) {
-            setClipboardFilterText(normalized.length > 0 ? normalized : null);
-          }
-        }
-      } catch {
-        if (!cancelled) setClipboardFilterText(null);
-      }
-    };
-    readClipboard();
-    return () => {
-      cancelled = true;
-    };
-  }, [headerMenu, contextMenu]);
+  // Note: We intentionally avoid reading navigator.clipboard.readText() eagerly when
+  // opening the column header menu or cell context menu, because macOS WKWebView shows
+  // a native "Paste" permission popover over the clicked icon/element. Clipboard text is
+  // read on demand inside applyClipboardFilter when the user selects a clipboard filter.
 
   // Merge columns with metadata PK/FK info
   const columns: QueryColumn[] = useMemo(() => {

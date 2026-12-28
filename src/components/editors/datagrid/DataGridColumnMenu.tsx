@@ -116,22 +116,22 @@ export const DataGridColumnMenu: React.FC<DataGridColumnMenuProps> = ({
       <div className="my-1 border-t border-[#393b40]" />
       <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-[#8c919b] flex items-center justify-between gap-2">
         <span>Clipboard</span>
-        {clipboardFilterText === null && (
-          <span className="normal-case text-[9px] text-[#6c7079]">empty</span>
-        )}
       </div>
       {(["=", "<>", ">", "<", "LIKE"] as const).map((op) => {
-        const disabled = clipboardFilterText === null;
-        const label = disabled
-          ? `${headerMenu.colName} ${op} ...`
-          : `${headerMenu.colName} ${op} ${formatFilterPreview(clipboardFilterText)}`;
+        const label =
+          clipboardFilterText === null
+            ? `${headerMenu.colName} ${op} ...`
+            : `${headerMenu.colName} ${op} ${formatFilterPreview(clipboardFilterText)}`;
         return (
           <button
             key={`clip-${op}`}
-            disabled={disabled}
             onClick={() => onApplyClipboardFilter(headerMenu.colName, op)}
-            className="w-full text-left pl-5 pr-3 py-1 hover:bg-[#3574f0] disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer font-mono truncate"
-            title={label}
+            className="w-full text-left pl-5 pr-3 py-1 hover:bg-[#3574f0] cursor-pointer font-mono truncate"
+            title={
+              clipboardFilterText === null
+                ? `Filter ${headerMenu.colName} ${op} clipboard value`
+                : label
+            }
           >
             {label}
           </button>
