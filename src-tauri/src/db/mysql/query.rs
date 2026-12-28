@@ -1,10 +1,11 @@
 //! MySQL / MariaDB query execution, pagination, distinct values, and inline edits.
 
 use super::MysqlAdapter;
-use crate::db::{build_edit_statements, quote_ident};
+use crate::db::{build_edit_statements, quote_ident, DatabaseAdapter};
 use crate::models::{CellEdit, DistinctValueCount, QueryColumn, QueryResult};
 use sqlx::mysql::MySqlRow;
 use sqlx::{Column, Row, TypeInfo, ValueRef};
+use std::collections::HashMap;
 use std::time::Instant;
 
 const MAX_SQL_ROWS: usize = 10_000;

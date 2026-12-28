@@ -1,6 +1,7 @@
 //! MySQL / MariaDB plugin / extension management.
 
 use super::MysqlAdapter;
+use crate::db::quote_ident;
 use crate::models::ExtensionInfo;
 use sqlx::Row;
 

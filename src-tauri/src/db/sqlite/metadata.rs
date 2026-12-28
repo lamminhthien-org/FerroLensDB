@@ -1,10 +1,10 @@
 //! SQLite schema and table metadata introspection and global search.
 
 use super::SqliteAdapter;
-use crate::db::{matches_query, quote_ident};
+use crate::db::{matches_query, quote_ident, DatabaseAdapter};
 use crate::models::{
-    ColumnInfo, DataTypeInfo, ForeignKeyInfo, IndexInfo, KeyInfo, SchemaMetadata, SearchHit,
-    SequenceInfo, TableMetadata, TriggerInfo,
+    ColumnInfo, DataTypeInfo, DbEngine, ForeignKeyInfo, IndexInfo, KeyInfo, SchemaMetadata,
+    SearchHit, SequenceInfo, TableMetadata, TriggerInfo,
 };
 use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
@@ -298,7 +298,7 @@ fn get_table_indexes(conn: &Connection, table_name: &str) -> Vec<IndexInfo> {
 
 /// Returns the primary key set, foreign key set, and column→type map for a
 /// SQLite table (via `PRAGMA table_info` and `PRAGMA foreign_key_list`).
-fn get_table_columns_and_pk(
+pub(super) fn get_table_columns_and_pk(
     conn: &Connection,
     table_name: &str,
 ) -> (HashSet<String>, HashSet<String>, HashMap<String, String>) {

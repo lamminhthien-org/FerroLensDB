@@ -1,9 +1,11 @@
 //! SQLite query execution, pagination, distinct values, and inline edits.
 
+use super::metadata::get_table_columns_and_pk;
 use super::SqliteAdapter;
 use crate::db::{build_edit_statements, quote_ident};
 use crate::models::{CellEdit, DistinctValueCount, QueryColumn, QueryResult};
 use rusqlite::types::ValueRef;
+use std::collections::HashMap;
 use std::time::Instant;
 
 const MAX_SQL_ROWS: usize = 10_000;

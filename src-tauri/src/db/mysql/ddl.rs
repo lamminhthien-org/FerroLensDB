@@ -3,7 +3,6 @@
 use super::MysqlAdapter;
 use crate::db::quote_ident;
 use crate::models::{CreateFunctionRequest, CreateTriggerRequest, CreateViewRequest};
-use sqlx::Row;
 
 impl MysqlAdapter {
     pub(super) async fn create_function_impl(&self, req: &CreateFunctionRequest) -> Result<String, String> {

@@ -1,9 +1,9 @@
 //! MySQL / MariaDB schema and table metadata introspection and global search.
 
 use super::MysqlAdapter;
-use crate::db::{matches_query, quote_ident};
+use crate::db::{matches_query, quote_ident, DatabaseAdapter};
 use crate::models::{
-    ColumnInfo, DataTypeInfo, ForeignKeyInfo, FunctionInfo, IndexInfo, KeyInfo, SchemaMetadata,
+    ColumnInfo, DataTypeInfo, DbEngine, ForeignKeyInfo, IndexInfo, KeyInfo, SchemaMetadata,
     SearchHit, TableMetadata, TriggerInfo,
 };
 use sqlx::Row;

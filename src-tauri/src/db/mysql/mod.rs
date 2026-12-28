@@ -14,13 +14,12 @@ use crate::models::{
 use async_trait::async_trait;
 use sqlx::mysql::{MySqlConnectOptions, MySqlPoolOptions};
 use sqlx::MySqlPool;
-use std::time::Duration;
+use std::collections::HashMap;
 
 pub struct MysqlAdapter {
     pub(super) pool: MySqlPool,
-    pub(super) db_name: String,
-    pub(super) host: String,
-    pub(super) port: u16,
+    pub(super) database: String,
+    pub(super) show_all_databases: bool,
 }
 
 impl MysqlAdapter {
@@ -85,13 +84,12 @@ impl DatabaseAdapter for MysqlAdapter {
     async fn query_table_data(
         &self,
         table_name: &str,
-        limit: u32,
-        offset: u32,
         where_clause: Option<&str>,
         order_by: Option<&str>,
-        columns: Option<&[String]>,
+        limit: i64,
+        offset: i64,
     ) -> Result<QueryResult, String> {
-        self.query_table_data_impl(table_name, limit, offset, where_clause, order_by, columns)
+        self.query_table_data_impl(table_name, where_clause, order_by, limit, offset)
             .await
     }
 
@@ -99,10 +97,8 @@ impl DatabaseAdapter for MysqlAdapter {
         &self,
         table_name: &str,
         column_name: &str,
-        where_clause: Option<&str>,
-        limit: u32,
     ) -> Result<Vec<DistinctValueCount>, String> {
-        self.get_distinct_values_impl(table_name, column_name, where_clause, limit)
+        self.get_distinct_values_impl(table_name, column_name)
             .await
     }
 
@@ -114,9 +110,10 @@ impl DatabaseAdapter for MysqlAdapter {
         &self,
         table_name: &str,
         edits: &[CellEdit],
-        pk_columns: &[String],
-    ) -> Result<u64, String> {
-        self.apply_table_edits_impl(table_name, edits, pk_columns)
+        inserts: &[HashMap<String, serde_json::Value>],
+        deletes: &[HashMap<String, serde_json::Value>],
+    ) -> Result<Vec<String>, String> {
+        self.apply_table_edits_impl(table_name, edits, inserts, deletes)
             .await
     }
 
@@ -148,12 +145,14 @@ impl DatabaseAdapter for MysqlAdapter {
 
     async fn search(
         &self,
+        connection_id: &str,
+        connection_name: &str,
         query: &str,
+        mode: &str,
+        max_rows: i64,
         case_sensitive: bool,
-        include_data: bool,
-        limit_per_table: u32,
     ) -> Result<Vec<SearchHit>, String> {
-        self.search_impl(query, case_sensitive, include_data, limit_per_table)
+        self.search_impl(connection_id, connection_name, query, mode, max_rows, case_sensitive)
             .await
     }
 
@@ -169,10 +168,9 @@ impl DatabaseAdapter for MysqlAdapter {
         &self,
         schema: Option<&str>,
         name: &str,
-        if_exists: bool,
         cascade: bool,
     ) -> Result<String, String> {
-        self.drop_function_impl(schema, name, if_exists, cascade)
+        self.drop_function_impl(schema, name, cascade)
             .await
     }
 
@@ -185,9 +183,9 @@ impl DatabaseAdapter for MysqlAdapter {
         schema: Option<&str>,
         table: &str,
         name: &str,
-        if_exists: bool,
+        cascade: bool,
     ) -> Result<String, String> {
-        self.drop_trigger_impl(schema, table, name, if_exists).await
+        self.drop_trigger_impl(schema, table, name, cascade).await
     }
 
     async fn create_view(&self, req: &CreateViewRequest) -> Result<String, String> {
@@ -206,10 +204,9 @@ impl DatabaseAdapter for MysqlAdapter {
         &self,
         schema: Option<&str>,
         view_name: &str,
-        if_exists: bool,
         cascade: bool,
     ) -> Result<String, String> {
-        self.drop_view_impl(schema, view_name, if_exists, cascade)
+        self.drop_view_impl(schema, view_name, cascade)
             .await
     }
 }

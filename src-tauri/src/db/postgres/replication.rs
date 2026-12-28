@@ -1,20 +1,10 @@
 //! PostgreSQL logical replication (publications and subscriptions).
 
 use super::PostgresAdapter;
-use crate::db::{build_edit_statements, matches_query, quote_ident};
+use crate::db::quote_ident;
 use crate::models::{
-    CellEdit, ColumnInfo, CreateEventTriggerRequest, CreateFunctionRequest,
-    CreatePublicationRequest, CreateRoleRequest, CreateSubscriptionRequest,
-    CreateTablespaceRequest, CreateTriggerRequest, CreateViewRequest,
-    DataTypeInfo, DatabasePropertiesInfo, DbEngine, DbRoleInfo, DbSettingInfo, DistinctValueCount,
-    EventTriggerInfo, ExtensionInfo, ForeignKeyInfo, IndexInfo, KeyInfo, QueryColumn, QueryResult,
-    RoleDetailInfo, RolePermissionEntry, RolePermissionUpdateRequest, SchemaMetadata,
-    SchemaObjectGroup, SearchHit, SequenceInfo, SubscriptionInfo, TableMetadata, TriggerInfo,
-    UpdateRoleRequest, UpdateSubscriptionRequest,
+    CreatePublicationRequest, CreateSubscriptionRequest, UpdateSubscriptionRequest,
 };
-use sqlx::{Column, Row, TypeInfo, ValueRef};
-use std::collections::{HashMap, HashSet};
-use std::time::Instant;
 
 impl PostgresAdapter {
     pub(super) async fn create_publication(&self, req: &CreatePublicationRequest) -> Result<String, String> {

@@ -8,18 +8,9 @@
 //! CRUD and Aggregation Pipeline operations.
 
 use crate::models::{QueryColumn, QueryResult};
-use futures_util::TryStreamExt;
-use mongodb::bson::{doc, oid::ObjectId, Bson, Document};
-use mongodb::{Client, Database, IndexModel};
+use mongodb::bson::{oid::ObjectId, Bson, Document};
 use serde_json::{json, Value as JsonValue};
-use sqlparser::ast::{
-    BinaryOperator, Expr, FunctionArg, FunctionArgExpr, FunctionArguments, GroupByExpr,
-    JoinConstraint, JoinOperator, ObjectName, Query, SelectItem, SetExpr, Statement, TableFactor,
-    UnaryOperator, Value as SqlValue,
-};
-use sqlparser::dialect::GenericDialect;
-use sqlparser::parser::Parser;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::time::Instant;
 
 /// Convert a BSON value to a JSON value suitable for the DataGrid UI.

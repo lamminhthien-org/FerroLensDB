@@ -7,24 +7,19 @@
 //! `CREATE INDEX`, `SHOW TABLES`, `SHOW DATABASES`, `DESCRIBE`) into native MongoDB
 //! CRUD and Aggregation Pipeline operations.
 
-use crate::models::{QueryColumn, QueryResult};
-use futures_util::TryStreamExt;
 use mongodb::bson::{doc, oid::ObjectId, Bson, Document};
-use mongodb::{Client, Database, IndexModel};
-use serde_json::{json, Value as JsonValue};
+use serde_json::Value as JsonValue;
 use sqlparser::ast::{
-    BinaryOperator, Expr, FunctionArg, FunctionArgExpr, FunctionArguments, GroupByExpr,
-    JoinConstraint, JoinOperator, ObjectName, Query, SelectItem, SetExpr, Statement, TableFactor,
+    BinaryOperator, Expr, FunctionArg, FunctionArgExpr, FunctionArguments, ObjectName, SetExpr, Statement,
     UnaryOperator, Value as SqlValue,
 };
 use sqlparser::dialect::GenericDialect;
 use sqlparser::parser::Parser;
-use std::collections::{HashMap, HashSet};
-use std::time::Instant;
+use std::collections::HashSet;
 
 /// Convert a BSON value to a JSON value suitable for the DataGrid UI.
 
-use super::convert::{bson_to_json, json_to_bson};
+use super::convert::json_to_bson;
 
 pub fn parse_where_clause(where_clause: &str) -> Result<Document, String> {
     let trimmed = where_clause.trim();

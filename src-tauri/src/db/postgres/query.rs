@@ -4,17 +4,10 @@ use super::{pg_cell_to_json, PostgresAdapter, MAX_SQL_ROWS};
 use sqlx::postgres::PgRow;
 use crate::db::{build_edit_statements, matches_query, quote_ident};
 use crate::models::{
-    CellEdit, ColumnInfo, CreateEventTriggerRequest, CreateFunctionRequest,
-    CreatePublicationRequest, CreateRoleRequest, CreateSubscriptionRequest,
-    CreateTablespaceRequest, CreateTriggerRequest, CreateViewRequest,
-    DataTypeInfo, DatabasePropertiesInfo, DbEngine, DbRoleInfo, DbSettingInfo, DistinctValueCount,
-    EventTriggerInfo, ExtensionInfo, ForeignKeyInfo, IndexInfo, KeyInfo, QueryColumn, QueryResult,
-    RoleDetailInfo, RolePermissionEntry, RolePermissionUpdateRequest, SchemaMetadata,
-    SchemaObjectGroup, SearchHit, SequenceInfo, SubscriptionInfo, TableMetadata, TriggerInfo,
-    UpdateRoleRequest, UpdateSubscriptionRequest,
+    CellEdit, DistinctValueCount, QueryColumn, QueryResult, SearchHit,
 };
-use sqlx::{Column, Row, TypeInfo, ValueRef};
-use std::collections::{HashMap, HashSet};
+use sqlx::{Column, Row, TypeInfo};
+use std::collections::HashMap;
 use std::time::Instant;
 
 impl PostgresAdapter {

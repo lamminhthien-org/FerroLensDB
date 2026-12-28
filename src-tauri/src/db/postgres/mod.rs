@@ -12,22 +12,19 @@ mod replication;
 mod roles;
 mod table_metadata;
 
-use crate::db::{build_edit_statements, matches_query, quote_ident, DatabaseAdapter};
+use crate::db::DatabaseAdapter;
 use crate::models::{
-    CellEdit, ColumnInfo, ConnectionConfig, CreateEventTriggerRequest, CreateFunctionRequest,
+    CellEdit, ConnectionConfig, CreateEventTriggerRequest, CreateFunctionRequest,
     CreatePublicationRequest, CreateRoleRequest, CreateSubscriptionRequest,
     CreateTablespaceRequest, CreateTriggerRequest, CreateViewRequest,
-    DataTypeInfo, DatabasePropertiesInfo, DbEngine, DbRoleInfo, DbSettingInfo, DistinctValueCount,
-    EventTriggerInfo, ExtensionInfo, ForeignKeyInfo, IndexInfo, KeyInfo, QueryColumn, QueryResult,
-    RoleDetailInfo, RolePermissionEntry, RolePermissionUpdateRequest, SchemaMetadata,
-    SchemaObjectGroup, SearchHit, SequenceInfo, SubscriptionInfo, TableMetadata, TriggerInfo,
+    DataTypeInfo, DbEngine, DistinctValueCount, ExtensionInfo, QueryResult,
+    RoleDetailInfo, RolePermissionEntry, RolePermissionUpdateRequest, SchemaMetadata, SearchHit, TableMetadata,
     UpdateRoleRequest, UpdateSubscriptionRequest,
 };
 use async_trait::async_trait;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgRow, PgSslMode};
 use sqlx::{Column, PgPool, Row, TypeInfo, ValueRef};
-use std::collections::{HashMap, HashSet};
-use std::time::Instant;
+use std::collections::HashMap;
 
 const MAX_SQL_ROWS: usize = 10_000;
 

@@ -1,20 +1,13 @@
 //! PostgreSQL catalog and table metadata introspection.
 
 use super::{pg_data_types, PostgresAdapter};
-use crate::db::{build_edit_statements, matches_query, quote_ident};
 use crate::models::{
-    CellEdit, ColumnInfo, CreateEventTriggerRequest, CreateFunctionRequest,
-    CreatePublicationRequest, CreateRoleRequest, CreateSubscriptionRequest,
-    CreateTablespaceRequest, CreateTriggerRequest, CreateViewRequest,
-    DataTypeInfo, DatabasePropertiesInfo, DbEngine, DbRoleInfo, DbSettingInfo, DistinctValueCount,
-    EventTriggerInfo, ExtensionInfo, ForeignKeyInfo, IndexInfo, KeyInfo, QueryColumn, QueryResult,
-    RoleDetailInfo, RolePermissionEntry, RolePermissionUpdateRequest, SchemaMetadata,
-    SchemaObjectGroup, SearchHit, SequenceInfo, SubscriptionInfo, TableMetadata, TriggerInfo,
-    UpdateRoleRequest, UpdateSubscriptionRequest,
+    DatabasePropertiesInfo, DbRoleInfo, DbSettingInfo,
+    EventTriggerInfo, IndexInfo, SchemaMetadata,
+    SchemaObjectGroup, SequenceInfo, SubscriptionInfo, TriggerInfo,
 };
-use sqlx::{Column, Row, TypeInfo, ValueRef};
+use sqlx::Row;
 use std::collections::{HashMap, HashSet};
-use std::time::Instant;
 
 impl PostgresAdapter {
     /// indexes, functions, sequences, and triggers, plus database-level objects
