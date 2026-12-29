@@ -53,10 +53,23 @@ impl PostgresAdapter {
         }
 
         // 2. Tables, Foreign Tables, Views across user schemas
+        // Query pg_class instead of information_schema.tables so tables remain
+        // visible in the navigation bar even when the current user lacks privileges.
         let table_rows = sqlx::query(
-            "SELECT table_schema, table_name, table_type FROM information_schema.tables
-             WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
-             ORDER BY table_schema, table_name",
+            "SELECT n.nspname AS table_schema,
+                    c.relname AS table_name,
+                    CASE c.relkind
+                        WHEN 'f' THEN 'FOREIGN TABLE'
+                        WHEN 'v' THEN 'VIEW'
+                        ELSE 'BASE TABLE'
+                    END AS table_type
+             FROM pg_class c
+             JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+               AND n.nspname NOT LIKE 'pg_toast%'
+               AND n.nspname NOT LIKE 'pg_temp%'
+               AND c.relkind IN ('r', 'p', 'v', 'f')
+             ORDER BY n.nspname, c.relname",
         )
         .fetch_all(&self.pool)
         .await

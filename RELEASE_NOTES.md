@@ -1,5 +1,12 @@
 # Release Notes
 
+## v0.1.22 (2026-12-29)
+
+### Bug Fixes
+- **PostgreSQL Navigation Bar Visibility**:
+  - Replaced `information_schema.tables` with `pg_class` joined with `pg_namespace` (`relkind IN ('r', 'p', 'v', 'f')`) in `src-tauri/src/db/postgres/metadata.rs`.
+  - Tables, views, and foreign tables without current-user privileges are now kept visible in the navigation bar instead of being silently hidden.
+
 ## v0.1.21 (2026-12-29)
 
 ### Features & Improvements
