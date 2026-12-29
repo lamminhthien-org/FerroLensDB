@@ -994,22 +994,23 @@ export const DataGridTab: React.FC<DataGridTabProps> = ({
 
         {/* Center Data View */}
         <div className="relative flex-1 min-w-0 flex flex-col overflow-hidden">
-          {loadingMore && (
-            <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+          {(loading && result) || loadingMore ? (
+            <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none bg-[#1e1f22]/30">
               <div className="flex items-center gap-2 px-3.5 py-2 rounded-md bg-[#2b2d30]/95 border border-[#393b40] shadow-lg text-xs text-[#dfe1e5]">
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-[#6cb6ff]" />
-                <span>Loading more records...</span>
+                <span>{loadingMore ? "Loading more records..." : "Loading data..."}</span>
               </div>
             </div>
-          )}
+          ) : null}
           <div
             ref={scrollContainerRef}
             onScroll={handleScroll}
             className="flex-1 min-w-0 overflow-auto bg-[#1e1f22]"
           >
           {loading && !result ? (
-            <div className="flex items-center justify-center h-full text-xs text-[#8c919b]">
-              Loading data...
+            <div className="flex items-center justify-center gap-2 h-full text-xs text-[#8c919b]">
+              <Loader2 className="w-4 h-4 animate-spin text-[#6cb6ff]" />
+              <span>Loading data...</span>
             </div>
           ) : viewMode === "grid" ? (
             <>
