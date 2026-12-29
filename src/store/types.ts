@@ -35,19 +35,26 @@ export interface ConnectionSlice {
   activeConnectionId: string | null;
   connectedIds: string[];
   connectingIds: string[];
+  pendingReconnectIds: string[];
+  sessionRestored: boolean;
   connectionErrors: Record<string, string>;
   schemas: Record<string, SchemaMetadata>;
   tableMetadataCache: Record<string, TableMetadata>;
 
   loadConnections: () => Promise<void>;
+  restoreSession: () => Promise<void>;
   createFolder: (name: string) => boolean;
   renameFolder: (oldName: string, newName: string) => Promise<boolean>;
   deleteFolder: (name: string) => Promise<void>;
   moveConnectionToFolder: (connectionId: string, folder: string) => Promise<void>;
   setActiveConnectionId: (id: string | null) => void;
-  connect: (connectionId: string) => Promise<boolean>;
+  connect: (connectionId: string, options?: { silent?: boolean }) => Promise<boolean>;
   disconnect: (connectionId: string) => Promise<void>;
-  switchDatabase: (connectionId: string, database: string) => Promise<boolean>;
+  switchDatabase: (
+    connectionId: string,
+    database: string,
+    options?: { silent?: boolean }
+  ) => Promise<boolean>;
   deleteConnection: (connectionId: string) => Promise<void>;
   refreshSchema: (connectionId: string) => Promise<void>;
   loadTableMetadata: (

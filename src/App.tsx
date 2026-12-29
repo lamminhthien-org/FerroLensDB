@@ -28,6 +28,7 @@ import { applyThemeToDocument } from "./themes/themeCatalog";
 /** Root application component that mounts the layout, global modals, theme/zoom listeners, and keyboard shortcuts. */
 export default function App() {
   const loadConnections = useAppStore((s) => s.loadConnections);
+  const restoreSession = useAppStore((s) => s.restoreSession);
   const loadScriptBookmarks = useAppStore((s) => s.loadScriptBookmarks);
   const openSqlFileFromDisk = useAppStore((s) => s.openSqlFileFromDisk);
   const modals = useAppStore((s) => s.modals);
@@ -90,9 +91,11 @@ export default function App() {
   }, [themeId, customThemes]);
 
   useEffect(() => {
-    loadConnections();
+    void loadConnections().then(() => {
+      void restoreSession();
+    });
     loadScriptBookmarks();
-  }, [loadConnections, loadScriptBookmarks]);
+  }, [loadConnections, restoreSession, loadScriptBookmarks]);
 
   useEffect(() => {
     let cancelled = false;

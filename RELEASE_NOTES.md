@@ -1,5 +1,16 @@
 # Release Notes
 
+## v0.1.23 (2026-12-29)
+
+### Features & Improvements
+- **Session Persistence & Auto-Reconnect on Reopen**:
+  - Eagerly persists open editor tabs, split-pane layout, SQL drafts, active pane/connection, and connected databases (including secondary scoped databases) to `localStorage` so force-closing the app preserves your workspace (`src/store/storage.ts`, `src/store/useAppStore.ts`).
+  - Automatically restores tabs and silently reconnects previously active connections on startup (`restoreSession` in `src/store/slices/connectionSlice.ts`, `src/App.tsx`), filtering out deleted connections and handling offline databases gracefully without blocking modals.
+  - Gates non-SQL tabs (`table`, `database`, `role`, `extensions`, `monitoring`) with a **Reconnecting...** indicator until their connection is established, then mounts and automatically refetches fresh data—or displays a **Reconnect** action if reconnection fails (`src/components/layout/EditorWorkspace.tsx`).
+  - Added unit test coverage in `src/test/session_restore.test.ts`.
+- **DataGrid Loading Overlay**:
+  - Added a loading spinner overlay when filtering, querying, or sorting in `DataGridTab`.
+
 ## v0.1.22 (2026-12-29)
 
 ### Bug Fixes

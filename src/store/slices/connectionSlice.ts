@@ -13,8 +13,11 @@ import {
 } from "../../utils/layoutTree";
 import {
   getBaseConnectionId,
+  getScopedDatabaseName,
   loadInitialFolders,
+  loadSessionFromStorage,
   makeDbConnectionId,
+  sanitizeLayoutForTabs,
   saveFoldersToStorage,
 } from "../storage";
 import type { AppSliceCreator, ConnectionSlice } from "../types";
@@ -28,6 +31,8 @@ export const createConnectionSlice: AppSliceCreator<ConnectionSlice> = (
   activeConnectionId: null,
   connectedIds: [],
   connectingIds: [],
+  pendingReconnectIds: [],
+  sessionRestored: false,
   connectionErrors: {},
   schemas: {},
   tableMetadataCache: {},
@@ -194,11 +199,121 @@ export const createConnectionSlice: AppSliceCreator<ConnectionSlice> = (
     }
   },
 
+  /** Restores saved tabs, layout, and re-connects previously active databases. */
+  restoreSession: async () => {
+    if (get().sessionRestored) return;
+    const saved = loadSessionFromStorage();
+    if (!saved) {
+      set({ sessionRestored: true });
+      return;
+    }
+
+    const validBaseIds = new Set(get().connections.map((c) => c.id));
+    const isValidConnId = (id: string) => validBaseIds.has(getBaseConnectionId(id));
+
+    const restoredTabs = saved.tabs.filter((t) => isValidConnId(t.connectionId));
+    const validTabIds = new Set(restoredTabs.map((t) => t.id));
+    const restoredLayout = sanitizeLayoutForTabs(saved.layout, validTabIds);
+    const restoredActivePaneId =
+      findLeaf(restoredLayout, saved.activePaneId)?.id ??
+      getFirstLeaf(restoredLayout).id;
+    const targetConnectedIds = saved.connectedIds.filter(isValidConnId);
+    const desiredActiveConnId =
+      saved.activeConnectionId && isValidConnId(saved.activeConnectionId)
+        ? saved.activeConnectionId
+        : get().activeConnectionId;
+
+    set({
+      tabs: restoredTabs,
+      layout: restoredLayout,
+      activePaneId: restoredActivePaneId,
+      activeConnectionId: desiredActiveConnId,
+      pendingReconnectIds: targetConnectedIds,
+      sessionRestored: true,
+      ...(targetConnectedIds.length > 0
+        ? { statusMessage: "Restoring previous session..." }
+        : {}),
+    });
+
+    if (targetConnectedIds.length === 0) return;
+
+    // Group desired connections by base connection ID
+    const baseIds = Array.from(
+      new Set(targetConnectedIds.map((id) => getBaseConnectionId(id)))
+    );
+    const scopedByBase = new Map<string, string[]>();
+    for (const id of targetConnectedIds) {
+      const dbName = getScopedDatabaseName(id);
+      if (!dbName) continue;
+      const baseId = getBaseConnectionId(id);
+      const list = scopedByBase.get(baseId) ?? [];
+      if (!list.includes(dbName)) list.push(dbName);
+      scopedByBase.set(baseId, list);
+    }
+
+    let connectedCount = 0;
+    let failedCount = 0;
+
+    await Promise.all(
+      baseIds.map(async (baseId) => {
+        const ok = await get().connect(baseId, { silent: true });
+        if (!ok) {
+          failedCount += 1;
+          set((s) => ({
+            pendingReconnectIds: s.pendingReconnectIds.filter(
+              (id) => getBaseConnectionId(id) !== baseId
+            ),
+          }));
+          return;
+        }
+        connectedCount += 1;
+
+        const scopedDbs = scopedByBase.get(baseId) ?? [];
+        await Promise.all(
+          scopedDbs.map(async (dbName) => {
+            const dbConnId = makeDbConnectionId(baseId, dbName);
+            if (!get().connectedIds.includes(dbConnId)) {
+              const switched = await get().switchDatabase(baseId, dbName, {
+                silent: true,
+              });
+              if (!switched) failedCount += 1;
+            }
+          })
+        );
+
+        set((s) => ({
+          pendingReconnectIds: s.pendingReconnectIds.filter(
+            (id) => getBaseConnectionId(id) !== baseId
+          ),
+        }));
+      })
+    );
+
+    set((s) => {
+      const restoreActive =
+        desiredActiveConnId && isValidConnId(desiredActiveConnId)
+          ? desiredActiveConnId
+          : s.activeConnectionId;
+      const parts: string[] = [];
+      if (connectedCount > 0) parts.push(`${connectedCount} connected`);
+      if (failedCount > 0) parts.push(`${failedCount} failed`);
+      if (restoredTabs.length > 0) parts.push(`${restoredTabs.length} tabs`);
+      return {
+        activeConnectionId: restoreActive,
+        pendingReconnectIds: [],
+        statusMessage:
+          parts.length > 0
+            ? `Session restored (${parts.join(", ")})`
+            : "Session restored",
+      };
+    });
+  },
+
   /** Sets the active connection ID in the store. */
   setActiveConnectionId: (id) => set({ activeConnectionId: id }),
 
   /** Connects to the specified database connection and caches its schema metadata. */
-  connect: async (connectionId) => {
+  connect: async (connectionId, options) => {
     const state = get();
     if (state.connectingIds.includes(connectionId)) return false;
     const connName =
@@ -209,7 +324,7 @@ export const createConnectionSlice: AppSliceCreator<ConnectionSlice> = (
       return {
         connectingIds: [...s.connectingIds, connectionId],
         connectionErrors: nextErrors,
-        statusMessage: "Connecting...",
+        statusMessage: options?.silent ? s.statusMessage : "Connecting...",
       };
     });
     try {
@@ -237,10 +352,14 @@ export const createConnectionSlice: AppSliceCreator<ConnectionSlice> = (
           connectedIds: nextConnected,
           connectingIds: s.connectingIds.filter((id) => id !== connectionId),
           connectionErrors: nextErrors,
-          activeConnectionId: dbConnId ?? connectionId,
+          activeConnectionId: options?.silent
+            ? s.activeConnectionId ?? dbConnId ?? connectionId
+            : dbConnId ?? connectionId,
           schemas: nextSchemas,
           transactionModes: nextTxModes,
-          statusMessage: `Connected to ${schema.databaseName}`,
+          statusMessage: options?.silent
+            ? s.statusMessage
+            : `Connected to ${schema.databaseName}`,
         };
       });
       return true;
@@ -249,11 +368,15 @@ export const createConnectionSlice: AppSliceCreator<ConnectionSlice> = (
       set((s) => ({
         connectingIds: s.connectingIds.filter((id) => id !== connectionId),
         connectionErrors: { ...s.connectionErrors, [connectionId]: errMsg },
-        connectionErrorPopup: {
-          connectionId,
-          connectionName: connName,
-          error: errMsg,
-        },
+        ...(options?.silent
+          ? {}
+          : {
+              connectionErrorPopup: {
+                connectionId,
+                connectionName: connName,
+                error: errMsg,
+              },
+            }),
         statusMessage: `Connection failed: ${errMsg}`,
       }));
       return false;
@@ -261,7 +384,7 @@ export const createConnectionSlice: AppSliceCreator<ConnectionSlice> = (
   },
 
   /** Switches a connection to another database and caches the resulting schema metadata. */
-  switchDatabase: async (connectionId, database) => {
+  switchDatabase: async (connectionId, database, options) => {
     const state = get();
     const baseId = getBaseConnectionId(connectionId);
     const dbConnId = makeDbConnectionId(baseId, database);
@@ -274,7 +397,9 @@ export const createConnectionSlice: AppSliceCreator<ConnectionSlice> = (
       return {
         connectingIds: [...s.connectingIds, dbConnId],
         connectionErrors: nextErrors,
-        statusMessage: `Connecting to database "${database}"...`,
+        statusMessage: options?.silent
+          ? s.statusMessage
+          : `Connecting to database "${database}"...`,
       };
     });
     try {
@@ -288,13 +413,17 @@ export const createConnectionSlice: AppSliceCreator<ConnectionSlice> = (
             : [...s.connectedIds, dbConnId],
           connectingIds: s.connectingIds.filter((id) => id !== dbConnId),
           connectionErrors: nextErrors,
-          activeConnectionId: dbConnId,
+          activeConnectionId: options?.silent
+            ? s.activeConnectionId ?? dbConnId
+            : dbConnId,
           schemas: { ...s.schemas, [dbConnId]: schema },
           transactionModes: {
             ...s.transactionModes,
             [dbConnId]: s.transactionModes[dbConnId] ?? "auto",
           },
-          statusMessage: `Connected to database "${schema.databaseName}"`,
+          statusMessage: options?.silent
+            ? s.statusMessage
+            : `Connected to database "${schema.databaseName}"`,
         };
       });
       return true;
@@ -303,11 +432,15 @@ export const createConnectionSlice: AppSliceCreator<ConnectionSlice> = (
       set((s) => ({
         connectingIds: s.connectingIds.filter((id) => id !== dbConnId),
         connectionErrors: { ...s.connectionErrors, [dbConnId]: errMsg },
-        connectionErrorPopup: {
-          connectionId: dbConnId,
-          connectionName: `${baseName} / ${database}`,
-          error: errMsg,
-        },
+        ...(options?.silent
+          ? {}
+          : {
+              connectionErrorPopup: {
+                connectionId: dbConnId,
+                connectionName: `${baseName} / ${database}`,
+                error: errMsg,
+              },
+            }),
         statusMessage: `Failed to connect to database "${database}": ${errMsg}`,
       }));
       return false;
@@ -329,6 +462,7 @@ export const createConnectionSlice: AppSliceCreator<ConnectionSlice> = (
         }
         return {
           connectedIds: s.connectedIds.filter((id) => !matches(id)),
+          pendingReconnectIds: s.pendingReconnectIds.filter((id) => !matches(id)),
           schemas: nextSchemas,
           statusMessage: "Disconnected",
         };

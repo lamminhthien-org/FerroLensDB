@@ -12,6 +12,9 @@ import {
   Rows2,
   GripVertical,
   Activity,
+  Loader2,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import {
   useAppStore,
@@ -179,7 +182,13 @@ function LeafPane({
 }) {
   const {
     connections,
+    connectedIds,
+    connectingIds,
+    pendingReconnectIds,
+    connectionErrors,
     schemas,
+    connect,
+    switchDatabase,
     setActiveTab,
     setActivePane,
     closeTab,
@@ -195,6 +204,33 @@ function LeafPane({
 
   const activeTab =
     paneTabs.find((t) => t.id === node.activeTabId) ?? paneTabs[0] ?? null;
+
+  const activeTabBaseId = activeTab
+    ? getBaseConnectionId(activeTab.connectionId)
+    : null;
+  const activeTabScopedDb = activeTab
+    ? getScopedDatabaseName(activeTab.connectionId)
+    : null;
+  const activeTabConn = activeTabBaseId
+    ? connections.find((c) => c.id === activeTabBaseId)
+    : undefined;
+  const isTabConnected = activeTab
+    ? connectedIds.includes(activeTab.connectionId)
+    : false;
+  const isTabReconnecting = Boolean(
+    activeTab &&
+      activeTab.type !== "sql" &&
+      !isTabConnected &&
+      (connectingIds.includes(activeTab.connectionId) ||
+        (activeTabBaseId && connectingIds.includes(activeTabBaseId)) ||
+        pendingReconnectIds.includes(activeTab.connectionId) ||
+        (activeTabBaseId && pendingReconnectIds.includes(activeTabBaseId)))
+  );
+  const tabReconnectError =
+    activeTab && activeTab.type !== "sql" && !isTabConnected
+      ? connectionErrors[activeTab.connectionId] ??
+        (activeTabBaseId ? connectionErrors[activeTabBaseId] : undefined)
+      : undefined;
 
   const dropPosition =
     dropTarget?.kind === "pane" && dropTarget.paneId === node.id
@@ -364,6 +400,49 @@ function LeafPane({
                 New Connection
               </button>
             </div>
+          </div>
+        ) : isTabReconnecting ? (
+          <div className="h-full flex flex-col items-center justify-center text-[#969696] gap-3 p-6">
+            <Loader2 className="w-6 h-6 animate-spin text-[#007acc]" />
+            <div className="text-xs text-[#cccccc]">
+              Reconnecting to{" "}
+              <span className="font-medium text-white">
+                {activeTabConn?.name ?? activeTab.connectionId}
+                {activeTabScopedDb ? ` / ${activeTabScopedDb}` : ""}
+              </span>
+              ...
+            </div>
+          </div>
+        ) : tabReconnectError ? (
+          <div className="h-full flex flex-col items-center justify-center text-[#969696] gap-3 p-6">
+            <AlertCircle className="w-7 h-7 text-amber-400/90" />
+            <div className="text-sm font-medium text-[#dfe1e5]">
+              Couldn&apos;t reconnect to{" "}
+              {activeTabConn?.name ?? activeTab.connectionId}
+              {activeTabScopedDb ? ` / ${activeTabScopedDb}` : ""}
+            </div>
+            <p className="text-xs text-center text-[#969696] max-w-md break-words">
+              {tabReconnectError}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                if (!activeTabBaseId) return;
+                if (activeTabScopedDb && !connectedIds.includes(activeTabBaseId)) {
+                  void connect(activeTabBaseId).then((ok) => {
+                    if (ok) void switchDatabase(activeTabBaseId, activeTabScopedDb);
+                  });
+                } else if (activeTabScopedDb) {
+                  void switchDatabase(activeTabBaseId, activeTabScopedDb);
+                } else {
+                  void connect(activeTabBaseId);
+                }
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#007acc] hover:bg-[#1f8ad2] text-white text-xs cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Reconnect
+            </button>
           </div>
         ) : activeTab.type === "table" ? (
           <TableEditor key={activeTab.id} tab={activeTab} />
