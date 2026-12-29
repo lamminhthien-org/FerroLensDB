@@ -11,6 +11,7 @@ import {
   Columns2,
   Rows2,
   GripVertical,
+  Activity,
 } from "lucide-react";
 import {
   useAppStore,
@@ -22,6 +23,7 @@ import { SqlEditorTab } from "../editors/SqlEditorTab";
 import { ExtensionsTab } from "../editors/ExtensionsTab";
 import { DatabasePropertiesTab } from "../editors/DatabasePropertiesTab";
 import { RolePropertiesTab } from "../editors/RolePropertiesTab";
+import { MonitoringTab } from "../editors/MonitoringTab";
 import type {
   DropPosition,
   EditorTab,
@@ -53,6 +55,8 @@ function TabIcon({ type }: { type: EditorTab["type"] }) {
     return <Database className="w-3.5 h-3.5 text-sky-400 shrink-0" />;
   if (type === "role")
     return <User className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
+  if (type === "monitoring")
+    return <Activity className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
   return <Puzzle className="w-3.5 h-3.5 text-purple-400 shrink-0" />;
 }
 
@@ -369,6 +373,8 @@ function LeafPane({
           <DatabasePropertiesTab key={activeTab.id} tab={activeTab} />
         ) : activeTab.type === "role" ? (
           <RolePropertiesTab key={activeTab.id} tab={activeTab} />
+        ) : activeTab.type === "monitoring" ? (
+          <MonitoringTab key={activeTab.id} tab={activeTab} />
         ) : (
           <ExtensionsTab key={activeTab.id} tab={activeTab} />
         )}

@@ -3,13 +3,14 @@
 mod ddl;
 mod extensions;
 mod metadata;
+mod monitoring;
 mod query;
 
 use crate::db::DatabaseAdapter;
 use crate::models::{
     CellEdit, ConnectionConfig, CreateFunctionRequest, CreateTriggerRequest, CreateViewRequest,
-    DbEngine, DistinctValueCount, ExtensionInfo, QueryResult, SchemaMetadata, SearchHit,
-    TableMetadata,
+    DatabaseMonitoringSnapshot, DbEngine, DistinctValueCount, ExtensionInfo, QueryResult,
+    SchemaMetadata, SearchHit, TableMetadata,
 };
 use async_trait::async_trait;
 use sqlx::mysql::{MySqlConnectOptions, MySqlPoolOptions};
@@ -208,5 +209,17 @@ impl DatabaseAdapter for MysqlAdapter {
     ) -> Result<String, String> {
         self.drop_view_impl(schema, view_name, cascade)
             .await
+    }
+
+    async fn get_monitoring_snapshot(&self) -> Result<DatabaseMonitoringSnapshot, String> {
+        self.get_monitoring_snapshot_impl().await
+    }
+
+    async fn cancel_session_query(
+        &self,
+        pid: &str,
+        terminate: bool,
+    ) -> Result<String, String> {
+        self.cancel_session_query_impl(pid, terminate).await
     }
 }

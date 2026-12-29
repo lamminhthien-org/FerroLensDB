@@ -425,7 +425,7 @@ export interface ScriptBookmark {
 
 export interface EditorTab {
   id: string;
-  type: "table" | "sql" | "extensions" | "database" | "role";
+  type: "table" | "sql" | "extensions" | "database" | "role" | "monitoring";
   title: string;
   connectionId: string;
   activeSchema?: string;
@@ -477,4 +477,47 @@ export interface UpdateSubscriptionRequest {
   slotName?: string | null;
   clearSlotName?: boolean | null;
   refreshPublication?: boolean | null;
+}
+
+export interface ActiveSessionInfo {
+  pid: string;
+  user?: string | null;
+  database?: string | null;
+  state?: string | null;
+  durationMs?: number | null;
+  waitEvent?: string | null;
+  clientAddr?: string | null;
+  query: string;
+  blockedBy?: string | null;
+}
+
+export interface MonitoringMetricItem {
+  label: string;
+  value: string;
+  category: string;
+}
+
+export interface DatabaseMonitoringSnapshot {
+  engine: DbEngine;
+  databaseName: string;
+  serverVersion?: string | null;
+  uptimeSeconds?: number | null;
+  capturedAt: string;
+  connectionsActive?: number | null;
+  connectionsIdle?: number | null;
+  connectionsTotal?: number | null;
+  connectionsMax?: number | null;
+  transactionsCommitted?: number | null;
+  transactionsRolledBack?: number | null;
+  queriesTotal?: number | null;
+  cacheHitRatio?: number | null;
+  memoryUsedBytes?: number | null;
+  memoryLabel?: string | null;
+  databaseSizeBytes?: number | null;
+  blockedQueries?: number | null;
+  cpuPercent?: number | null;
+  canCancelQuery: boolean;
+  activeSessions: ActiveSessionInfo[];
+  extraMetrics: MonitoringMetricItem[];
+  notes: string[];
 }

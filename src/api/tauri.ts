@@ -26,6 +26,7 @@ import type {
   CreateTablespaceRequest,
   CreateTriggerRequest,
   CreateViewRequest,
+  DatabaseMonitoringSnapshot,
   DistinctValueCount,
   DriverInfo,
   ExtensionInfo,
@@ -351,4 +352,22 @@ export const api = {
   /** Reveals a file or directory in the OS file manager. */
   revealInFileManager: (path: string) =>
     invoke<void>("reveal_in_file_manager", { path }),
+
+  // Live Database Monitoring
+  /** Fetches a point-in-time monitoring snapshot for an active connection. */
+  getMonitoringSnapshot: (connectionId: string) =>
+    invoke<DatabaseMonitoringSnapshot>("get_monitoring_snapshot", {
+      connectionId,
+    }),
+  /** Cancels or terminates an active session/query by PID/ID. */
+  cancelSessionQuery: (
+    connectionId: string,
+    pid: string,
+    terminate?: boolean
+  ) =>
+    invoke<string>("cancel_session_query", {
+      connectionId,
+      pid,
+      terminate: terminate ?? false,
+    }),
 };

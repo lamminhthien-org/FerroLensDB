@@ -7,6 +7,7 @@
 mod ddl;
 mod extensions;
 mod metadata;
+mod monitoring;
 mod query;
 mod replication;
 mod roles;
@@ -17,9 +18,9 @@ use crate::models::{
     CellEdit, ConnectionConfig, CreateEventTriggerRequest, CreateFunctionRequest,
     CreatePublicationRequest, CreateRoleRequest, CreateSubscriptionRequest,
     CreateTablespaceRequest, CreateTriggerRequest, CreateViewRequest,
-    DataTypeInfo, DbEngine, DistinctValueCount, ExtensionInfo, QueryResult,
-    RoleDetailInfo, RolePermissionEntry, RolePermissionUpdateRequest, SchemaMetadata, SearchHit, TableMetadata,
-    UpdateRoleRequest, UpdateSubscriptionRequest,
+    DataTypeInfo, DatabaseMonitoringSnapshot, DbEngine, DistinctValueCount, ExtensionInfo,
+    QueryResult, RoleDetailInfo, RolePermissionEntry, RolePermissionUpdateRequest, SchemaMetadata,
+    SearchHit, TableMetadata, UpdateRoleRequest, UpdateSubscriptionRequest,
 };
 use async_trait::async_trait;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgRow, PgSslMode};
@@ -451,5 +452,17 @@ impl DatabaseAdapter for PostgresAdapter {
 
     async fn get_subscription_ddl(&self, name: &str) -> Result<String, String> {
         self.get_subscription_ddl(name).await
+    }
+
+    async fn get_monitoring_snapshot(&self) -> Result<DatabaseMonitoringSnapshot, String> {
+        self.get_monitoring_snapshot_impl().await
+    }
+
+    async fn cancel_session_query(
+        &self,
+        pid: &str,
+        terminate: bool,
+    ) -> Result<String, String> {
+        self.cancel_session_query_impl(pid, terminate).await
     }
 }

@@ -13,8 +13,8 @@ pub mod sqlite;
 use crate::models::{
     CellEdit, ConnectionConfig, CreateEventTriggerRequest, CreateFunctionRequest,
     CreatePublicationRequest, CreateRoleRequest, CreateSubscriptionRequest,
-    CreateTablespaceRequest, CreateTriggerRequest, CreateViewRequest, DbEngine,
-    DistinctValueCount, ExtensionInfo, QueryHistoryEntry, QueryResult, RoleDetailInfo,
+    CreateTablespaceRequest, CreateTriggerRequest, CreateViewRequest, DatabaseMonitoringSnapshot,
+    DbEngine, DistinctValueCount, ExtensionInfo, QueryHistoryEntry, QueryResult, RoleDetailInfo,
     RolePermissionEntry, RolePermissionUpdateRequest, SchemaMetadata, SearchHit, TableMetadata,
     TransactionMode, UpdateRoleRequest, UpdateSubscriptionRequest,
 };
@@ -287,6 +287,22 @@ pub trait DatabaseAdapter: Send + Sync {
     /// on PostgreSQL connections.
     async fn get_subscription_ddl(&self, _name: &str) -> Result<String, String> {
         Err("Subscriptions are only supported on PostgreSQL".to_string())
+    }
+
+    // Live Database Monitoring
+    /// Returns a point-in-time monitoring snapshot (connections, transactions,
+    /// cache/memory metrics, active sessions, locks, and engine-specific stats).
+    async fn get_monitoring_snapshot(&self) -> Result<DatabaseMonitoringSnapshot, String> {
+        Err("Database monitoring is not supported on this database engine".to_string())
+    }
+
+    /// Cancels or terminates an active session/query by PID/ID.
+    async fn cancel_session_query(
+        &self,
+        _pid: &str,
+        _terminate: bool,
+    ) -> Result<String, String> {
+        Err("Canceling queries is not supported on this database engine".to_string())
     }
 }
 

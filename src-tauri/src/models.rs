@@ -535,6 +535,55 @@ pub struct ScriptBookmark {
     pub created_at: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveSessionInfo {
+    pub pid: String,
+    pub user: Option<String>,
+    pub database: Option<String>,
+    pub state: Option<String>,
+    pub duration_ms: Option<i64>,
+    pub wait_event: Option<String>,
+    pub client_addr: Option<String>,
+    pub query: String,
+    pub blocked_by: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonitoringMetricItem {
+    pub label: String,
+    pub value: String,
+    pub category: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseMonitoringSnapshot {
+    pub engine: DbEngine,
+    pub database_name: String,
+    pub server_version: Option<String>,
+    pub uptime_seconds: Option<u64>,
+    pub captured_at: String,
+    pub connections_active: Option<i64>,
+    pub connections_idle: Option<i64>,
+    pub connections_total: Option<i64>,
+    pub connections_max: Option<i64>,
+    pub transactions_committed: Option<i64>,
+    pub transactions_rolled_back: Option<i64>,
+    pub queries_total: Option<i64>,
+    pub cache_hit_ratio: Option<f64>,
+    pub memory_used_bytes: Option<i64>,
+    pub memory_label: Option<String>,
+    pub database_size_bytes: Option<i64>,
+    pub blocked_queries: Option<i64>,
+    pub cpu_percent: Option<f64>,
+    pub can_cancel_query: bool,
+    pub active_sessions: Vec<ActiveSessionInfo>,
+    pub extra_metrics: Vec<MonitoringMetricItem>,
+    pub notes: Vec<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

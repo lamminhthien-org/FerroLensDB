@@ -1,4 +1,5 @@
 import React from "react";
+import { useAppStore } from "../../../store/useAppStore";
 import {
   AlertCircle,
   BarChart3,
@@ -91,6 +92,7 @@ export const SqlResultsPane: React.FC<SqlResultsPaneProps> = ({
   onOpenChartModal,
   onOpenExcelModal,
 }) => {
+  const excelPivotEnabled = useAppStore((s) => s.featureFlags.excelPivot);
   return (
     <div
       tabIndex={0}
@@ -272,16 +274,18 @@ export const SqlResultsPane: React.FC<SqlResultsPaneProps> = ({
             <FileCode className="w-3.5 h-3.5 text-sky-400" />
             HTML
           </button>
-          <button
-            type="button"
-            onClick={onOpenChartModal}
-            disabled={!result || result.columns.length === 0}
-            className="flex items-center gap-1 px-2 py-1 rounded bg-[#1e1f22] border border-[#393b40] text-[#dfe1e5] hover:border-sky-400 disabled:opacity-40 transition-colors"
-            title="Visualize results with Pivot & Auto Charts"
-          >
-            <BarChart3 className="w-3.5 h-3.5 text-sky-400" />
-            Chart
-          </button>
+          {excelPivotEnabled && (
+            <button
+              type="button"
+              onClick={onOpenChartModal}
+              disabled={!result || result.columns.length === 0}
+              className="flex items-center gap-1 px-2 py-1 rounded bg-[#1e1f22] border border-[#393b40] text-[#dfe1e5] hover:border-sky-400 disabled:opacity-40 transition-colors"
+              title="Visualize results with Pivot & Auto Charts"
+            >
+              <BarChart3 className="w-3.5 h-3.5 text-sky-400" />
+              Chart
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenExcelModal}
@@ -309,7 +313,7 @@ export const SqlResultsPane: React.FC<SqlResultsPaneProps> = ({
             </span>
             {whereConditions.map((cond) => {
               const isDisabled = disabledWhereIds.has(cond.id);
-              return (
+  return (
                 <button
                   key={cond.id}
                   type="button"
@@ -486,7 +490,7 @@ export const SqlResultsPane: React.FC<SqlResultsPaneProps> = ({
                           activeWhereConditions
                         );
                         const primaryMatch = matchedConds[0];
-                        return (
+  return (
                           <td
                             key={rIdx}
                             data-where-highlight={
@@ -546,7 +550,7 @@ export const SqlResultsPane: React.FC<SqlResultsPaneProps> = ({
                 </th>
                 {result.columns.map((col, idx) => {
                   const colConds = columnWhereMap.get(col.name.toLowerCase());
-                  return (
+  return (
                     <th
                       key={`${col.name}-${idx}`}
                       className="px-2.5 py-1.5 text-left font-semibold text-[#dfe1e5] border-b border-r border-[#393b40] whitespace-nowrap"
@@ -585,7 +589,7 @@ export const SqlResultsPane: React.FC<SqlResultsPaneProps> = ({
             <tbody>
               {result.rows.map((row, rowIdx) => {
                 const isRowSelected = selectedRows.has(rowIdx);
-                return (
+  return (
                   <tr
                     key={rowIdx}
                     onClick={(e) => onResultRowClick(rowIdx, e)}
@@ -613,7 +617,7 @@ export const SqlResultsPane: React.FC<SqlResultsPaneProps> = ({
                         activeWhereConditions
                       );
                       const primaryMatch = matchedConds[0];
-                      return (
+  return (
                         <td
                           key={`${rowIdx}-${col.name}-${colIdx}`}
                           data-where-highlight={

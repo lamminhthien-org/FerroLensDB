@@ -11,6 +11,7 @@ import { DriverManagerModal } from "./components/modals/DriverManagerModal";
 import { TransactionLogModal } from "./components/modals/TransactionLogModal";
 import { GlobalSearchModal } from "./components/modals/GlobalSearchModal";
 import { ThemePickerModal } from "./components/modals/ThemePickerModal";
+import { FeatureFlagsModal } from "./components/modals/FeatureFlagsModal";
 import { AboutModal } from "./components/modals/AboutModal";
 import { InstallExtensionsModal } from "./components/modals/InstallExtensionsModal";
 import { CreateRoleModal } from "./components/modals/CreateRoleModal";
@@ -72,6 +73,7 @@ export default function App() {
   const zoomOut = useAppStore((s) => s.zoomOut);
   const resetZoom = useAppStore((s) => s.resetZoom);
   const closeActiveModalOrTab = useAppStore((s) => s.closeActiveModalOrTab);
+  const setModal = useAppStore((s) => s.setModal);
   const themeId = useAppStore((s) => s.themeId);
   const customThemes = useAppStore((s) => s.customThemes);
 
@@ -159,7 +161,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
+    let unlistenClose: (() => void) | undefined;
+    let unlistenFeatureFlags: (() => void) | undefined;
     let cancelled = false;
     listen("app://close-active", () => {
       closeActiveModalOrTab();
@@ -168,7 +171,20 @@ export default function App() {
         if (cancelled) {
           fn();
         } else {
-          unlisten = fn;
+          unlistenClose = fn;
+        }
+      })
+      .catch(() => {
+        // Ignore when running outside Tauri webview (e.g. plain browser dev)
+      });
+    listen("app://open-feature-flags", () => {
+      setModal("featureFlags", true);
+    })
+      .then((fn) => {
+        if (cancelled) {
+          fn();
+        } else {
+          unlistenFeatureFlags = fn;
         }
       })
       .catch(() => {
@@ -176,9 +192,10 @@ export default function App() {
       });
     return () => {
       cancelled = true;
-      if (unlisten) unlisten();
+      if (unlistenClose) unlistenClose();
+      if (unlistenFeatureFlags) unlistenFeatureFlags();
     };
-  }, [closeActiveModalOrTab]);
+  }, [closeActiveModalOrTab, setModal]);
 
   return (
     <div className="flex flex-col h-screen w-screen bg-[#1e1e1e] text-[#d4d4d4] select-none overflow-hidden">
@@ -194,6 +211,7 @@ export default function App() {
       {modals.transactionLog && <TransactionLogModal />}
       {modals.globalSearch && <GlobalSearchModal />}
       {modals.themePicker && <ThemePickerModal />}
+      {modals.featureFlags && <FeatureFlagsModal />}
       {modals.about && <AboutModal />}
       {installExtensionsConnectionId && <InstallExtensionsModal />}
       {createRoleConnectionId && (

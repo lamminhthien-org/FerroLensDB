@@ -6,6 +6,7 @@
 mod connections;
 mod ddl;
 mod extensions;
+mod monitoring;
 mod query;
 mod roles;
 mod scripts;
@@ -13,6 +14,7 @@ mod scripts;
 pub use connections::*;
 pub use ddl::*;
 pub use extensions::*;
+pub use monitoring::*;
 pub use query::*;
 pub use roles::*;
 pub use scripts::*;

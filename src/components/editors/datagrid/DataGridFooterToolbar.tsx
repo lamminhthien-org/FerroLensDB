@@ -4,6 +4,7 @@
  * Bottom toolbar for refresh/auto-refresh, save/preview, row actions, record status, batch size, and exports.
  */
 import React from "react";
+import { useAppStore } from "../../../store/useAppStore";
 import {
   BarChart3,
   ChevronDown,
@@ -94,6 +95,7 @@ export const DataGridFooterToolbar: React.FC<DataGridFooterToolbarProps> = ({
   onOpenChartModal,
   onOpenExcelModal,
 }) => {
+  const excelPivotEnabled = useAppStore((s) => s.featureFlags.excelPivot);
   return (
     <div className="flex flex-wrap items-center justify-between px-2 py-1 bg-[#2b2d30] border-t border-[#393b40] text-xs shrink-0 gap-x-2 gap-y-1">
       <div className="flex items-center gap-1 shrink-0 whitespace-nowrap">
@@ -301,17 +303,19 @@ export const DataGridFooterToolbar: React.FC<DataGridFooterToolbarProps> = ({
           <ChevronDown className="w-3 h-3" />
         </button>
         {exportMenuOpen && (
-          <div className="absolute bottom-full right-0 mb-1 w-48 bg-[#2b2d30] border border-[#393b40] rounded shadow-xl py-1 z-50">
-            <button
-              onClick={() => {
-                onCloseExportMenu();
-                onOpenChartModal();
-              }}
-              className="w-full text-left px-3 py-1.5 hover:bg-[#3574f0] cursor-pointer flex items-center gap-2 font-medium text-sky-300 hover:text-white"
-            >
-              <BarChart3 className="w-3.5 h-3.5 shrink-0" />
-              <span>Chart &amp; Pivot Studio...</span>
-            </button>
+          <div className="absolute bottom-full right-0 mb-1 w-48 bg-[#2b2d30] border border-[#393b40] rounded shadow-xl py-1 z-[100] flex flex-col">
+            {excelPivotEnabled && (
+              <button
+                onClick={() => {
+                  onCloseExportMenu();
+                  onOpenChartModal();
+                }}
+                className="w-full text-left px-3 py-1.5 hover:bg-[#3574f0] cursor-pointer flex items-center gap-2 font-medium text-sky-300 hover:text-white"
+              >
+                <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+                <span>Chart &amp; Pivot Studio...</span>
+              </button>
+            )}
             <button
               onClick={() => {
                 onCloseExportMenu();

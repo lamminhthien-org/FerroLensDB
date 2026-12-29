@@ -135,6 +135,7 @@ function resetStore() {
       transactionLog: false,
       globalSearch: false,
       themePicker: false,
+      featureFlags: false,
       about: false,
     },
     statusMessage: null,
@@ -512,5 +513,13 @@ describe("store/useAppStore comprehensive unit tests", () => {
     useAppStore.getState().removeCustomTheme("custom-1");
     expect(useAppStore.getState().themeId).toBe("ferrolensdb-dark");
     expect(useAppStore.getState().customThemes).toHaveLength(0);
+
+    // Feature flags toggle & persistence
+    expect(useAppStore.getState().featureFlags.databaseMonitoring).toBe(false);
+    useAppStore.getState().setFeatureFlag("databaseMonitoring", true);
+    expect(useAppStore.getState().featureFlags.databaseMonitoring).toBe(true);
+    expect(useAppStore.getState().statusMessage).toContain("databaseMonitoring");
+    useAppStore.getState().setFeatureFlag("databaseMonitoring", false);
+    expect(useAppStore.getState().featureFlags.databaseMonitoring).toBe(false);
   });
 });

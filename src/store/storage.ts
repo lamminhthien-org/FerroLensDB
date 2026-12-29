@@ -10,9 +10,40 @@ export const ZOOM_STORAGE_KEY = "db-client-zoom";
 export const THEME_STORAGE_KEY = "ferrolensdb-theme";
 export const CUSTOM_THEMES_STORAGE_KEY = "ferrolensdb-custom-themes";
 export const FOLDERS_STORAGE_KEY = "ferrolensdb-connection-folders";
+export const FEATURE_FLAGS_STORAGE_KEY = "ferrolensdb-feature-flags";
 export const MIN_ZOOM = 0.7;
 export const MAX_ZOOM = 2.0;
 export const ZOOM_STEP = 0.1;
+
+export interface FeatureFlags {
+  excelPivot: boolean;
+  databaseMonitoring: boolean;
+}
+
+export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
+  excelPivot: false,
+  databaseMonitoring: false,
+};
+
+/** Loads persisted feature flags from `localStorage`, defaulting to `DEFAULT_FEATURE_FLAGS`. */
+export function loadInitialFeatureFlags(): FeatureFlags {
+  try {
+    const raw = localStorage.getItem(FEATURE_FLAGS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        return {
+          ...DEFAULT_FEATURE_FLAGS,
+          excelPivot: Boolean(parsed.excelPivot),
+          databaseMonitoring: Boolean(parsed.databaseMonitoring),
+        };
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { ...DEFAULT_FEATURE_FLAGS };
+}
 
 /** Loads saved connection folder names from `localStorage`. */
 export function loadInitialFolders(): string[] {

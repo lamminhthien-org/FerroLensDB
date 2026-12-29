@@ -220,6 +220,36 @@ export const createTabSlice: AppSliceCreator<TabSlice> = (set, get) => ({
     );
   },
 
+  /** Opens or focuses the live database monitoring tab for the active or given connection. */
+  openMonitoringTab: (connectionId, paneId) => {
+    const state = get();
+    const connId =
+      connectionId ??
+      state.activeConnectionId ??
+      state.connectedIds[0] ??
+      state.connections[0]?.id;
+    if (!connId) {
+      set({ statusMessage: "Connect to a database first to open Monitoring" });
+      return;
+    }
+    const baseId = getBaseConnectionId(connId);
+    const conn = state.connections.find((c) => c.id === baseId);
+    const dbName =
+      getScopedDatabaseName(connId) ??
+      state.schemas[connId]?.databaseName ??
+      conn?.name ??
+      connId;
+    const id = `monitoring:${connId}`;
+    set((s) =>
+      openOrFocusTab(s, id, connId, paneId, () => ({
+        id,
+        type: "monitoring",
+        title: `Monitor (${dbName})`,
+        connectionId: connId,
+      }))
+    );
+  },
+
   /** Opens or focuses the database properties tab at the requested section. */
   openDatabaseTab: (
     connectionId,

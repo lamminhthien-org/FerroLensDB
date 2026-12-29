@@ -26,6 +26,7 @@ import {
   Info,
   Layers,
   MoreHorizontal,
+  Activity,
 } from "lucide-react";
 import {
   useAppStore,
@@ -53,6 +54,7 @@ export function TopToolbar() {
     activePaneId,
     transactionModes,
     readOnlyMap,
+    featureFlags,
     layout,
     setActiveConnectionId,
     setSqlTabContext,
@@ -61,6 +63,7 @@ export function TopToolbar() {
     refreshSchema,
     openSqlTab,
     openSqlFileFromDisk,
+    openMonitoringTab,
     setTransactionMode,
     toggleReadOnly,
     splitPane,
@@ -427,6 +430,19 @@ export function TopToolbar() {
       >
         {isReadOnly ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
       </button>
+
+      {/* Database Monitoring (Feature Flagged) */}
+      {featureFlags.databaseMonitoring && (
+        <button
+          onClick={() => openMonitoringTab(activeConnectionId ?? undefined)}
+          title="Database Monitoring (Connections, TPS, Memory, Active Queries)"
+          aria-label="Database Monitoring"
+          className="flex items-center gap-1 px-1.5 py-1 rounded hover:bg-[#3e3e42] text-emerald-400 transition-colors shrink-0 whitespace-nowrap"
+        >
+          <Activity className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden 2xl:inline text-[#d4d4d4]">Monitor</span>
+        </button>
+      )}
 
       {/* Secondary Tools (inline on xl+, collapsed into More menu below xl) */}
       <div className="hidden xl:flex items-center gap-1 shrink-0">

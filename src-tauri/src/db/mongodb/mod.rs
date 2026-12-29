@@ -6,6 +6,7 @@
 
 
 mod metadata;
+mod monitoring;
 mod query;
 mod tls;
 
@@ -13,8 +14,8 @@ pub use tls::{ensure_aws_docdb_ca_file, AWS_DOCDB_GLOBAL_CA_PEM};
 
 use crate::db::DatabaseAdapter;
 use crate::models::{
-    CellEdit, ConnectionConfig, DbEngine, DistinctValueCount, ExtensionInfo, QueryResult,
-    SchemaMetadata, SearchHit, TableMetadata,
+    CellEdit, ConnectionConfig, DatabaseMonitoringSnapshot, DbEngine, DistinctValueCount,
+    ExtensionInfo, QueryResult, SchemaMetadata, SearchHit, TableMetadata,
 };
 use async_trait::async_trait;
 use mongodb::bson::doc;
@@ -344,5 +345,17 @@ impl DatabaseAdapter for MongoAdapter {
     /// Closes the underlying MongoDB client connection pool (client cleans up on drop).
     async fn close(&self) {
         // mongodb::Client cleans up its connection pool on drop
+    }
+
+    async fn get_monitoring_snapshot(&self) -> Result<DatabaseMonitoringSnapshot, String> {
+        self.get_monitoring_snapshot_impl().await
+    }
+
+    async fn cancel_session_query(
+        &self,
+        pid: &str,
+        terminate: bool,
+    ) -> Result<String, String> {
+        self.cancel_session_query_impl(pid, terminate).await
     }
 }

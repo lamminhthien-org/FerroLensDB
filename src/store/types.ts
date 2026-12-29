@@ -5,6 +5,7 @@
  */
 import type { StateCreator } from "zustand";
 import type { ThemeDefinition } from "../themes/themeCatalog";
+import type { FeatureFlags } from "./storage";
 import type {
   ConnectionConfig,
   DropPosition,
@@ -24,6 +25,7 @@ export interface ModalsState {
   transactionLog: boolean;
   globalSearch: boolean;
   themePicker: boolean;
+  featureFlags: boolean;
   about: boolean;
 }
 
@@ -167,6 +169,7 @@ export interface TabSlice {
     roleName: string,
     paneId?: string
   ) => void;
+  openMonitoringTab: (connectionId?: string, paneId?: string) => void;
   closeTab: (tabId: string) => void;
   closeActiveModalOrTab: () => void;
   setActiveTab: (tabId: string, paneId?: string) => void;
@@ -223,6 +226,7 @@ export interface PreferencesSlice {
   zoomLevel: number;
   themeId: string;
   customThemes: ThemeDefinition[];
+  featureFlags: FeatureFlags;
 
   setTransactionMode: (
     connectionId: string,
@@ -237,6 +241,7 @@ export interface PreferencesSlice {
   setTheme: (themeId: string) => void;
   addCustomTheme: (theme: ThemeDefinition) => void;
   removeCustomTheme: (themeId: string) => void;
+  setFeatureFlag: (flag: keyof FeatureFlags, enabled: boolean) => void;
 }
 
 export type AppState = ConnectionSlice &

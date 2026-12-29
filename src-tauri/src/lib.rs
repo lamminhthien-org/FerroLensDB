@@ -89,9 +89,25 @@ pub fn run() {
                 ],
             )?;
 
+            let feature_flags_item = MenuItem::with_id(
+                handle,
+                "open-feature-flags",
+                "Feature Flags...",
+                true,
+                None::<&str>,
+            )?;
+            let help_menu = Submenu::with_items(handle, "Help", true, &[&feature_flags_item])?;
+
             let menu = Menu::with_items(
                 handle,
-                &[&app_menu, &file_menu, &edit_menu, &view_menu, &window_menu],
+                &[
+                    &app_menu,
+                    &file_menu,
+                    &edit_menu,
+                    &view_menu,
+                    &window_menu,
+                    &help_menu,
+                ],
             )?;
             app.set_menu(menu)?;
             Ok(())
@@ -99,6 +115,8 @@ pub fn run() {
         .on_menu_event(|app, event| {
             if event.id() == "close-active" {
                 let _ = app.emit("app://close-active", ());
+            } else if event.id() == "open-feature-flags" {
+                let _ = app.emit("app://open-feature-flags", ());
             }
         });
 
@@ -160,6 +178,8 @@ pub fn run() {
             commands::save_script_bookmark,
             commands::delete_script_bookmark,
             commands::reveal_in_file_manager,
+            commands::get_monitoring_snapshot,
+            commands::cancel_session_query,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

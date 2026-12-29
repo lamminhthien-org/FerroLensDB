@@ -1,5 +1,22 @@
 # Release Notes
 
+## v0.1.21 (2026-12-29)
+
+### Features & Improvements
+- **Feature Flags & Native Help Menu**:
+  - Added a `Help -> Feature Flags...` menu item in the native macOS menu bar (`src-tauri/src/lib.rs`) that opens `FeatureFlagsModal`.
+  - Added persisted feature flag state (`featureFlags` in `preferencesSlice.ts` / `storage.ts`) with **Excel Pivot** (Chart & Pivot Studio) disabled by default while keeping Excel (`.xlsx`), HTML, CSV, JSON, and SQL exports always available.
+- **Database Monitoring**:
+  - Added cross-engine monitoring backend commands and adapters (`postgres`, `mysql`, `sqlite`, `mongodb`) along with `MonitoringTab.tsx` and test coverage (`src/test/monitoring.test.tsx`).
+
+### UI & Cleanup
+- Removed the unused **Projects** tab/section from `LeftSidebar.tsx`, keeping **Connections** as the sidebar header.
+
+### Bug Fixes & Refactoring
+- Fixed the **Export data** dropdown in the DataGrid bottom toolbar (`DataGridFooterToolbar.tsx`) to stack cleanly above grid layers (`z-[100] flex flex-col`) so all export options (Excel, HTML, CSV, JSON, SQL) remain visible.
+- Avoided eager clipboard read when opening the DataGrid column filter menu.
+- Fixed Vite warnings, resolved Rust compile errors/unused imports, and split large database/editor/sidebar modules into focused submodules.
+
 ## v0.1.20 (2026-12-27)
 
 ### Features & Improvements

@@ -5,12 +5,14 @@
 
 mod ddl;
 mod metadata;
+mod monitoring;
 mod query;
 
 use crate::db::DatabaseAdapter;
 use crate::models::{
-    CellEdit, ConnectionConfig, CreateTriggerRequest, CreateViewRequest, DbEngine,
-    DistinctValueCount, ExtensionInfo, QueryResult, SchemaMetadata, SearchHit, TableMetadata,
+    CellEdit, ConnectionConfig, CreateTriggerRequest, CreateViewRequest,
+    DatabaseMonitoringSnapshot, DbEngine, DistinctValueCount, ExtensionInfo, QueryResult,
+    SchemaMetadata, SearchHit, TableMetadata,
 };
 use async_trait::async_trait;
 use rusqlite::Connection;
@@ -190,6 +192,10 @@ impl DatabaseAdapter for SqliteAdapter {
     ) -> Result<String, String> {
         self.drop_view_impl(schema, view_name, cascade)
             .await
+    }
+
+    async fn get_monitoring_snapshot(&self) -> Result<DatabaseMonitoringSnapshot, String> {
+        self.get_monitoring_snapshot_impl().await
     }
 }
 

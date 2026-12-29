@@ -120,9 +120,6 @@ export function LeftSidebar() {
     openCreateSubscriptionModal,
   } = useAppStore();
 
-  const [activeTopTab, setActiveTopTab] = useState<"connections" | "projects">(
-    "connections"
-  );
   const [filter, setFilter] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
@@ -615,29 +612,12 @@ export function LeftSidebar() {
 
   return (
     <aside className="w-72 bg-[#252526] border-r border-[#3c3c3c] flex flex-col shrink-0 min-h-0">
-      {/* Top Tabs: Connections / Projects */}
+      {/* Top Header: Connections */}
       <div className="h-8 flex items-center justify-between border-b border-[#3c3c3c] px-1 bg-[#2d2d30] shrink-0">
         <div className="flex items-center h-full">
-          <button
-            onClick={() => setActiveTopTab("connections")}
-            className={`px-2.5 h-full text-xs border-b-2 transition-colors ${
-              activeTopTab === "connections"
-                ? "border-[#007acc] text-white font-medium"
-                : "border-transparent text-[#969696] hover:text-[#d4d4d4]"
-            }`}
-          >
+          <span className="px-2.5 h-full flex items-center text-xs border-b-2 border-[#007acc] text-white font-medium">
             Connections
-          </button>
-          <button
-            onClick={() => setActiveTopTab("projects")}
-            className={`px-2.5 h-full text-xs border-b-2 transition-colors ${
-              activeTopTab === "projects"
-                ? "border-[#007acc] text-white font-medium"
-                : "border-transparent text-[#969696] hover:text-[#d4d4d4]"
-            }`}
-          >
-            Projects
-          </button>
+          </span>
         </div>
         <div className="flex items-center gap-0.5">
           <button
@@ -657,10 +637,8 @@ export function LeftSidebar() {
         </div>
       </div>
 
-      {activeTopTab === "connections" ? (
-        <>
-          {/* Filter Box */}
-          <div className="p-1.5 border-b border-[#333333] shrink-0">
+      {/* Filter Box */}
+      <div className="p-1.5 border-b border-[#333333] shrink-0">
             <div className="relative flex items-center">
               <Search className="w-3.5 h-3.5 text-[#858585] absolute left-2 pointer-events-none" />
               <input
@@ -819,19 +797,6 @@ export function LeftSidebar() {
                 </div>
               )}
           </div>
-        </>
-      ) : (
-        <div className="flex-1 overflow-y-auto p-2 text-xs text-[#cccccc]">
-          <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-[#094771]/50 text-white">
-            <FolderOpen className="w-3.5 h-3.5 text-amber-400" />
-            <span>General</span>
-          </div>
-          <p className="mt-2 px-2 text-[11px] text-[#858585]">
-            Default workspace project containing all local &amp; online database
-            connections and scripts.
-          </p>
-        </div>
-      )}
 
       {/* Right-Click Context Menu */}
       {contextMenu && (

@@ -9,7 +9,9 @@ import { applyThemeToDocument } from "../../themes/themeCatalog";
 import {
   clampZoom,
   CUSTOM_THEMES_STORAGE_KEY,
+  FEATURE_FLAGS_STORAGE_KEY,
   loadCustomThemes,
+  loadInitialFeatureFlags,
   loadInitialTheme,
   loadInitialZoom,
   THEME_STORAGE_KEY,
@@ -28,6 +30,7 @@ export const createPreferencesSlice: AppSliceCreator<PreferencesSlice> = (
   zoomLevel: loadInitialZoom(),
   themeId: loadInitialTheme(),
   customThemes: loadCustomThemes(),
+  featureFlags: loadInitialFeatureFlags(),
 
   /** Sets the transaction mode for a connection on the backend and updates store state. */
   setTransactionMode: async (connectionId, mode) => {
@@ -141,6 +144,26 @@ export const createPreferencesSlice: AppSliceCreator<PreferencesSlice> = (
       customThemes: nextCustom,
       themeId: nextThemeId,
       statusMessage: `Removed custom theme`,
+    });
+  },
+
+  /** Updates and persists a feature flag toggle. */
+  setFeatureFlag: (flag, enabled) => {
+    const nextFlags = {
+      ...get().featureFlags,
+      [flag]: enabled,
+    };
+    try {
+      localStorage.setItem(
+        FEATURE_FLAGS_STORAGE_KEY,
+        JSON.stringify(nextFlags)
+      );
+    } catch {
+      // ignore storage errors
+    }
+    set({
+      featureFlags: nextFlags,
+      statusMessage: `Feature flag "${flag}" ${enabled ? "enabled" : "disabled"}`,
     });
   },
 });

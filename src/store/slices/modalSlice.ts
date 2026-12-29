@@ -25,6 +25,7 @@ export const createModalSlice: AppSliceCreator<ModalSlice> = (set) => ({
     transactionLog: false,
     globalSearch: false,
     themePicker: false,
+    featureFlags: false,
     about: false,
   },
 
