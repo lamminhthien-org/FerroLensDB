@@ -11,8 +11,6 @@ import {
   Users,
   Zap,
   ShieldAlert,
-  XCircle,
-  Ban,
   Info,
   Clock,
   Plug,
@@ -24,7 +22,6 @@ import {
   getBaseConnectionId,
 } from "../../store/useAppStore";
 import type {
-  ActiveSessionInfo,
   DatabaseMonitoringSnapshot,
   EditorTab,
 } from "../../types";
@@ -183,7 +180,7 @@ function SparklineChart({
  * memory/cache hit ratio, database size, locks, active sessions, and engine metrics.
  */
 export const MonitoringTab: React.FC<{ tab: EditorTab }> = ({ tab }) => {
-  const { connections, connectedIds, connect, setStatusMessage } = useAppStore();
+  const { connections, connectedIds, connect } = useAppStore();
 
   const baseId = getBaseConnectionId(tab.connectionId);
   const conn = connections.find((c) => c.id === baseId) ?? null;
@@ -200,7 +197,6 @@ export const MonitoringTab: React.FC<{ tab: EditorTab }> = ({ tab }) => {
   const [intervalMs, setIntervalMs] = useState<number>(3000);
   const [sessionFilter, setSessionFilter] = useState("");
   const [hideIdle, setHideIdle] = useState(false);
-  const [cancelingPid, setCancelingPid] = useState<string | null>(null);
 
   const prevCounterRef = useRef<{ ts: number; total: number } | null>(null);
 
@@ -264,26 +260,6 @@ export const MonitoringTab: React.FC<{ tab: EditorTab }> = ({ tab }) => {
     }, intervalMs);
     return () => window.clearInterval(timer);
   }, [fetchSnapshot, isConnected, paused, intervalMs]);
-
-  const handleCancelQuery = async (
-    session: ActiveSessionInfo,
-    terminate: boolean
-  ) => {
-    setCancelingPid(session.pid);
-    try {
-      const msg = await api.cancelSessionQuery(
-        tab.connectionId,
-        session.pid,
-        terminate
-      );
-      setStatusMessage(msg);
-      void fetchSnapshot();
-    } catch (err) {
-      setStatusMessage(`Action failed: ${String(err)}`);
-    } finally {
-      setCancelingPid(null);
-    }
-  };
 
   const filteredSessions = useMemo(() => {
     const list = snapshot?.activeSessions ?? [];
@@ -620,11 +596,6 @@ export const MonitoringTab: React.FC<{ tab: EditorTab }> = ({ tab }) => {
                     <th className="py-1.5 px-2.5 font-medium">Duration</th>
                     <th className="py-1.5 px-2.5 font-medium">Wait / Lock</th>
                     <th className="py-1.5 px-2.5 font-medium">Query</th>
-                    {snapshot?.canCancelQuery && (
-                      <th className="py-1.5 px-2.5 font-medium text-right">
-                        Actions
-                      </th>
-                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#2f2f32]">
@@ -675,30 +646,6 @@ export const MonitoringTab: React.FC<{ tab: EditorTab }> = ({ tab }) => {
                       >
                         {s.query || "—"}
                       </td>
-                      {snapshot?.canCancelQuery && (
-                        <td className="py-1.5 px-2.5 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              disabled={cancelingPid === s.pid}
-                              onClick={() => void handleCancelQuery(s, false)}
-                              title="Cancel running query"
-                              className="p-1 rounded hover:bg-amber-500/20 text-amber-400 disabled:opacity-40"
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={cancelingPid === s.pid}
-                              onClick={() => void handleCancelQuery(s, true)}
-                              title="Terminate session"
-                              className="p-1 rounded hover:bg-rose-500/20 text-rose-400 disabled:opacity-40"
-                            >
-                              <Ban className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      )}
                     </tr>
                   ))}
                 </tbody>
