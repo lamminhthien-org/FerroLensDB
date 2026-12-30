@@ -195,7 +195,7 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: "FerroLensDB ${{ github.ref_name }}"
           body_path: release-body.md
-          draft: true
+          draft: false
           prerelease: false
           files: release-assets/*
 
@@ -268,6 +268,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: ${{ github.ref_name }}
-          draft: true
+          draft: false
           prerelease: false
           files: latest.json
